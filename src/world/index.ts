@@ -17,7 +17,7 @@ export async function createWorld(scene: THREE.Scene, onProgress?: (fraction: nu
   function column(parent:THREE.Object3D,x:number,y:number,z:number,r:number,h:number,material:THREE.Material){const m=new THREE.Mesh(cylGeo,material);m.position.set(x,y,z);m.scale.set(r,h,r);m.castShadow=true;parent.add(m);return m}
   function solid(x:number,z:number,w:number,d:number,h:number){obstacles.push({x,z,width:w,depth:d,height:h})}
   function label(parent:THREE.Object3D,text:string,x:number,y:number,z:number,w:number,h:number,bg:string,fg='#fff4df', rotation=0){
-    const c=document.createElement('canvas');c.width=512;c.height=128;const ctx=c.getContext('2d')!;ctx.fillStyle=bg;ctx.fillRect(0,0,512,128);ctx.fillStyle=fg;ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 68px sans-serif';ctx.fillText(text,256,67,480);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const p=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,side:THREE.DoubleSide}));p.position.set(x,y,z);p.rotation.y=rotation;parent.add(p);return p
+    const c=document.createElement('canvas');c.width=512;c.height=128;const ctx=c.getContext('2d')!;ctx.fillStyle=bg;ctx.fillRect(0,0,512,128);ctx.fillStyle=fg;ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 68px sans-serif';ctx.fillText(text,256,67,480);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const p=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,side:THREE.FrontSide}));p.position.set(x,y,z);p.rotation.y=rotation;parent.add(p);return p
   }
   scene.background = new THREE.Color('#aa8090')
   scene.fog = new THREE.Fog('#c99393', 65, 165)
@@ -25,21 +25,22 @@ export async function createWorld(scene: THREE.Scene, onProgress?: (fraction: nu
   const sun=new THREE.DirectionalLight('#ffba85',2.6);sun.position.set(-25,35,18);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-55;sun.shadow.camera.right=55;sun.shadow.camera.top=55;sun.shadow.camera.bottom=-55;sun.shadow.normalBias=.03;scene.add(sun)
   // Atmospheric gradient dome, warmer at the horizon.
   const sky = new THREE.Mesh(new THREE.SphereGeometry(180,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{},vertexShader:'varying vec3 vWorld; void main(){ vec4 w=modelMatrix*vec4(position,1.); vWorld=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',fragmentShader:'varying vec3 vWorld; void main(){ float h=clamp(normalize(vWorld).y*1.8,0.,1.); gl_FragColor=vec4(mix(vec3(1.0,.67,.51),vec3(.31,.28,.46),h),1.); }'}));scene.add(sky)
-  box(scene,0,-.35,0,100,.6,90,M.road);box(scene,0,-.05,33,90,.1,14,M.sidewalk);box(scene,0,-.05,-17,90,.1,5,M.sidewalk)
+  box(scene,0,-.35,0,100,.6,90,M.road);box(scene,0,-.48,0,320,.2,320,mat('#6b7379'));box(scene,0,-.05,33,90,.1,14,M.sidewalk);box(scene,0,-.05,-17,90,.1,5,M.sidewalk)
   box(scene,0,-.16,-43,110,.2,18,M.water)
   // Road markings establish the long street and pedestrian crossings.
   for(let x=-40;x<40;x+=8) box(scene,x,.012,-.5,3,.025,.12,M.cream)
   for(let z=12;z<21;z+=1.5) box(scene,-2,.02,z,3,.03,.55,M.cream)
+  const boothGroup=new THREE.Group();boothGroup.position.x=-5;scene.add(boothGroup)
   // Radio booth: the recognizable opening landmark, door facing north.
-  if (boothAsset) { boothAsset.position.set(-12,0,31); scene.add(boothAsset) } else { box(scene,-12,2.1,31,8,4.2,5,M.cream); box(scene,-12,4.3,31,8.6,.35,5.5,M.roof); box(scene,-12,2.4,28.46,8,.65,.1,M.coral) }; solid(-12,31,8,5,4.2)
-  box(scene,-10.2,1.5,28.42,1.5,2.6,.08,M.glass);box(scene,-14,2,28.42,2.2,1.5,.08,M.glass)
-  label(scene,'LAST EXIT FM',-12,3.7,28.38,5.8,.8,'#f26658');box(scene,-12,4.15,28.35,6.2,.07,.08,M.yellow);for(let x=-14.7;x<=-9.3;x+=.6)ball(scene,x,3.23,28.32,.06,M.yellow)
-  column(scene,-15.6,6.3,31.8,.08,4,M.coral);ball(scene,-15.6,8.35,31.8,.18,M.yellow)
+  if (boothAsset) { boothAsset.position.set(-12,0,31); boothGroup.add(boothAsset) } else { box(boothGroup,-12,2.1,31,8,4.2,5,M.cream); box(boothGroup,-12,4.3,31,8.6,.35,5.5,M.roof); box(boothGroup,-12,2.4,28.46,8,.65,.1,M.coral) }; solid(-17,31,8,5,4.2)
+  box(boothGroup,-10.2,1.5,28.42,1.5,2.6,.08,M.glass);box(boothGroup,-14,2,28.42,2.2,1.5,.08,M.glass)
+  label(boothGroup,'LAST EXIT FM',-12,3.7,28.38,5.8,.8,'#f26658','#fff4df',Math.PI);box(boothGroup,-12,4.15,28.35,6.2,.07,.08,M.yellow);for(let x=-14.7;x<=-9.3;x+=.6)ball(boothGroup,x,3.23,28.32,.06,M.yellow)
+  column(boothGroup,-15.6,6.3,31.8,.08,4,M.coral);ball(boothGroup,-15.6,8.35,31.8,.18,M.yellow)
   // Turntable visible through the window.
-  box(scene,-14,1.45,28.3,1.4,.12,.6,M.dark); const disc=column(scene,-14,1.54,28.22,.28,.04,M.black)
+  box(boothGroup,-14,1.45,28.3,1.4,.12,.6,M.dark); const disc=column(boothGroup,-14,1.54,28.22,.28,.04,M.black)
   // Cinema and modular shop fronts frame the boulevard without blocking the pedestrian route.
-  function building(x:number,z:number,w:number,h:number,color:THREE.Material,name:string){box(scene,x,h/2,z,w,h,7,color);solid(x,z,w,7,h);box(scene,x,h+.12,z,w+.4,.25,7.3,M.roof);for(let dx=-w/2+1.2;dx<w/2;dx+=2.4){box(scene,x+dx,2.3,z-3.53,1.45,2,.08,M.glass);box(scene,x+dx,5,z-3.53,1.45,1.4,.08,M.glass)}label(scene,name,x,3.85,z-3.57,w-.6,.65,'#5c5261')}
-  building(13,29,13,8,M.cream,'THE TIDELINE');box(scene,13,3.4,24.9,14,.25,2,M.coral);label(scene,'TONIGHT • LAST SHOW',13,3.05,23.86,10,.55,'#473b4b')
+  function building(x:number,z:number,w:number,h:number,color:THREE.Material,name:string){box(scene,x,h/2,z,w,h,7,color);solid(x,z,w,7,h);box(scene,x,h+.12,z,w+.4,.25,7.3,M.roof);for(let dx=-w/2+1.2;dx<w/2;dx+=2.4){box(scene,x+dx,2.3,z-3.53,1.45,2,.08,M.glass);box(scene,x+dx,5,z-3.53,1.45,1.4,.08,M.glass)}label(scene,name,x,3.85,z-3.57,w-.6,.65,'#5c5261','#fff4df',Math.PI)}
+  building(13,29,13,8,M.cream,'THE TIDELINE');box(scene,13,3.4,24.9,14,.25,2,M.coral);label(scene,'TONIGHT • LAST SHOW',13,3.05,23.86,10,.55,'#473b4b','#fff4df',Math.PI)
   building(28,29,11,7,mat('#cc9b87'),'SEA GLASS');building(-29,30,10,7,mat('#c08e80'),'BAIT & BLOOM');building(-40,30,10,8,mat('#d5b299'),'NIGHT MARKET')
   for(let x=-40;x<=12;x+=11){const h=7+(Math.abs(x*7)%11);box(scene,x,h/2,-31,8,h,5,mat(x%2?'#8e7a84':'#a8898d'));box(scene,x,h+.35,-31,3,.7,3,M.roof);for(let j=-2;j<=2;j+=2)box(scene,x+j,h*.55,-28.45,1,h*.35,.06,M.glass)}
   // Interactive split box and its luminous beacon.
