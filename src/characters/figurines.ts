@@ -254,6 +254,22 @@ export function makeFigure(kind:Cast,jacket='#e8e1cb',skin='#c99778'){
       for(let f=0;f<4;f++)s.oval([side*(.051+.013*f),-.389+(f===3?.009:0),.055],[.009,.025,.016],skin,[.15,0,0])
     }))
   }
+  if(kind==='rider') {
+    let idle=cache.get(key+'-idle')
+    if(!idle){
+      const pieces:BufferGeometry[]=[]
+      g.updateMatrixWorld(true)
+      g.traverse(object=>{
+        if(object instanceof Mesh) pieces.push(object.geometry.clone().applyMatrix4(object.matrixWorld))
+      })
+      idle=mergeGeometries(pieces)!
+      pieces.forEach(geometry=>geometry.dispose())
+      cache.set(key+'-idle',idle)
+    }
+    const stationary=new Mesh(idle,studioPaint)
+    stationary.castShadow=true; stationary.receiveShadow=true
+    g.clear().add(stationary)
+  }
   return {g,left,right,body:upper,arms}
 }
 
