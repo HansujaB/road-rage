@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { addHarborSkyline } from './harbor'
 import { addWaterfront } from './waterfront'
 import { addAvenue } from './avenue'
+import { dressFerry } from './ferry'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { anchors, type Obstacle, type WorldEffect, type WorldFrame } from '../contracts'
 
@@ -47,7 +48,7 @@ export async function createWorld(scene: THREE.Scene, onProgress?: (fraction: nu
   box(boothGroup,-14,1.45,28.3,1.4,.12,.6,M.dark); const disc=column(boothGroup,-14,1.54,28.22,.28,.04,M.black)
   // Cinema and modular shop fronts frame the boulevard without blocking the pedestrian route.
   function building(x:number,z:number,w:number,h:number,color:THREE.Material,name:string){box(scene,x,h/2,z,w,h,7,color);solid(x,z,w,7,h);box(scene,x,h+.12,z,w+.4,.25,7.3,M.roof);for(let dx=-w/2+1.2;dx<w/2;dx+=2.4){box(scene,x+dx,2.3,z-3.53,1.45,2,.08,M.glass);box(scene,x+dx,5,z-3.53,1.45,1.4,.08,M.glass)}label(scene,name,x,3.85,z-3.57,w-.6,.65,'#5c5261','#fff4df',Math.PI)}
-  building(13,29,13,8,M.cream,'THE TIDELINE');box(scene,13,3.4,24.9,14,.25,2,M.coral);label(scene,'TONIGHT • LAST SHOW',13,3.05,23.86,10,.55,'#473b4b','#fff4df',Math.PI)
+  building(13,29,13,8,M.cream,'LEONIDA CINEMA');box(scene,13,3.4,24.9,14,.25,2,M.coral);label(scene,'TONIGHT • LAST SHOW',13,3.05,23.86,10,.55,'#473b4b','#fff4df',Math.PI)
   building(28,29,11,7,mat('#cc9b87'),'SEA GLASS');building(-29,30,10,7,mat('#c08e80'),'BAIT & BLOOM');building(-40,30,10,8,mat('#d5b299'),'NIGHT MARKET')
   for(let x=-40;x<=12;x+=11){const h=7+(Math.abs(x*7)%11);box(scene,x,h/2,-31,8,h,5,mat(x%2?'#8e7a84':'#a8898d'));box(scene,x,h+.35,-31,3,.7,3,M.roof);for(let j=-2;j<=2;j+=2)box(scene,x+j,h*.55,-28.45,1,h*.35,.06,M.glass)}
   // Interactive split box and its luminous beacon.
@@ -62,7 +63,7 @@ export async function createWorld(scene: THREE.Scene, onProgress?: (fraction: nu
   for(const [x,z] of [[-31,19],[-9,21],[22,20],[39,12],[27,-13]])solid(x,z,.6,.6,8)
   // Pier silhouette remains present before its detail is requested.
   box(scene,37,-.04,-25,15,.2,22,M.cream);box(scene,45,-.04,-34,14,.2,8,M.cream)
-  const ferry=new THREE.Group();ferry.position.set(43,0,-39);scene.add(ferry)
+  const ferry=new THREE.Group();ferry.position.set(43,0,-39);scene.add(ferry);dressFerry(ferry)
   box(ferry,0,1,0,17,2,5,M.coral);box(ferry,-1,2.6,0,9,1.6,4,M.cream);box(ferry,-1,3.45,0,9.4,.15,4.3,M.dark);box(ferry,-1,2.9,2.05,6,.8,.08,M.glass);column(ferry,2,5,0,.08,3,M.dark);ball(ferry,-4,3.7,-1.5,.22,M.yellow);ball(ferry,2,3.7,1.5,.22,M.yellow);label(ferry,'VICE CITY FERRY',0,1.1,2.52,7,.6,'#dd665b').name='ferrySign'
   // Named interactables are visible even if deferred decorative detail fails.
   const pier=new THREE.Group();scene.add(pier);pier.visible=false
