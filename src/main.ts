@@ -143,7 +143,7 @@ async function boot() {
   const context = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' })
   if (!context) {
     screen = 'unsupported'
-    deviceMessage = 'Brine Bay needs WebGL 2. Enable hardware acceleration or open the game in a browser with 3D graphics support.'
+    deviceMessage = 'Vice City needs WebGL 2. Enable hardware acceleration or open the game in a browser with 3D graphics support.'
     sync()
     return
   }
@@ -202,9 +202,10 @@ window.addEventListener('keydown', event => {
   }
 }, true)
 void boot().catch(error => {
-  console.error('Unable to open Brine Bay', error)
+  console.error('Unable to open Vice City', error)
   screen = 'unsupported'
   deviceMessage = 'The waterfront could not finish loading. Refresh to try again.'
   sync()
 })
+
 

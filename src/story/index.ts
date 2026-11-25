@@ -6,8 +6,8 @@ import {
   type CrossingState, type ScannerSettings, type TaxiRun, type TicketAttempt
 } from '../sim'
 
-const openingCall = 'Six cabs at the arch and nobody getting in. Kit, check the switch by the cinema.'
-const pierCall = 'Kit, your sister scanned once. Why did the gate count two?'
+const openingCall = 'Six cabs at the arch and nobody getting in. Jason, check the switch by the cinema.'
+const pierCall = 'Jason, Lucia scanned once. Why did the gate count two?'
 const traceCall = 'The lamp went out after I sent it. Can you tell whether the gate heard me?'
 const signOff = 'Two tickets. Two passengers. We’re clear.'
 const practice = practiceRun()
@@ -144,7 +144,7 @@ function rushFeedback(run: TaxiRun | null, tick: number | null, firstSplit: numb
 function crossingFeedback(crossing: CrossingState) {
   if (crossing.phase === 'missing') return 'The confirmation light went dark. Wait, inspect the ledger, or resend.'
   if (crossing.phase === 'failed') return 'The retry opened the gate a second time for one band. Inspect the entries or reset the test.'
-  if (crossing.phase === 'complete') return 'Both bands are confirmed. Inez is carrying the instruments aboard.'
+  if (crossing.phase === 'complete') return 'Both bands are confirmed. Lucia is carrying the instruments aboard.'
   if (crossing.bandIndex === 1) return 'The ledger returned the filed receipt. The gate stayed closed. The next band is ready.'
   return 'Choose the number to stamp on each request and whether to file a receipt at admission.'
 }
@@ -219,10 +219,10 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
       case 'booth': return ''
       case 'practice': return busy() ? 'Follow four sample waves through both stands.' : 'Both lines cleared. The next rush has different cab capacities.'
       case 'rush': return rushFeedback(run, state.rushTick, state.firstSplit)
-      case 'promenade': return 'Both taxi queues cleared. Inez has reached the pier.'
+      case 'promenade': return 'Both taxi queues cleared. Lucia has reached the pier.'
       case 'trace': return busy() ? 'Follow the request from scanner to ledger to gate.' : 'Two transmission numbers let the same wristband open the gate twice.'
       case 'crossing': return crossingFeedback(state.crossing)
-      case 'ending': return state.departurePending ? crossingFeedback(state.crossing) : 'Inez and the instruments are on their way home.'
+      case 'ending': return state.departurePending ? crossingFeedback(state.crossing) : 'Lucia and the instruments are on their way home.'
     }
   }
 
@@ -473,3 +473,4 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
 
   return { view, act, update }
 }
+

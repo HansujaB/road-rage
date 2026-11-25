@@ -65,7 +65,7 @@ export function stepCrossing(state: CrossingState, action: CrossingAction): Cros
   const transaction = dropped
     ? { ledger: state.ledger, outcome: 'request_lost' as const, receiptId: null, gateOpened: false }
     : admit(state.ledger, key, band, state.settings.fileReceipt)
-  // Inez's first acknowledgment is lost. The second band's first request is lost.
+  // Lucia's first acknowledgment is lost. The second band's first request is lost.
   const confirmed = retry && transaction.outcome !== 'invalid'
   const { outcome, receiptId, gateOpened } = transaction
   const effects: WorldEffect[] = [{ type: 'scan' }]
@@ -108,3 +108,4 @@ export function restoreCrossing(value: unknown): CrossingState | null {
   }
   return state.attempts.length === saved.attempts.length ? state : null
 }
+

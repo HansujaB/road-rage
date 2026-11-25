@@ -119,12 +119,12 @@ describe('crossing and the last ferry', () => {
     expect(restored.effects).toEqual([{ type: 'scan' }, { type: 'gateOpened' }, { type: 'duplicate' }])
     restored.act({ type: 'use', equipment: 'scanner' })
     restored.act({ type: 'continue' })
-    expect(restored.view()).toMatchObject({ phase: 'crossing', panel: 'scanner', admissions: 0, crossing: 'ready', band: 'INEZ-01', trace: [] })
+    expect(restored.view()).toMatchObject({ phase: 'crossing', panel: 'scanner', admissions: 0, crossing: 'ready', band: 'LUCIA-01', trace: [] })
   })
 
   it.each([
     ['transmission', true, 'TX-001', 'TX-002'],
-    ['boarding', false, 'INEZ-01', 'INEZ-01']
+    ['boarding', false, 'LUCIA-01', 'LUCIA-01']
   ] as const)('shows a duplicate with %s stamps and file receipt %s, then resets only the live test', (stamp, fileReceipt, firstKey, retryKey) => {
     const story = shift()
     enterScanner(story)
@@ -141,7 +141,7 @@ describe('crossing and the last ferry', () => {
     restored.act({ type: 'use', equipment: 'scanner' })
     expect(restored.view()).toMatchObject({ crossing: 'failed', admissions: 2 })
     restored.act({ type: 'reset' })
-    expect(restored.view()).toMatchObject({ crossing: 'ready', admissions: 0, band: 'INEZ-01', trace: [], stamp, fileReceipt })
+    expect(restored.view()).toMatchObject({ crossing: 'ready', admissions: 0, band: 'LUCIA-01', trace: [], stamp, fileReceipt })
     expect(restored.effects).toEqual([])
     armScanner(restored)
     boardBoth(restored)
@@ -158,7 +158,7 @@ describe('crossing and the last ferry', () => {
     story.act({ type: 'fileReceipt', value: false })
     story.act({ type: 'close' })
     const pending = story.reload()
-    expect(pending.view()).toMatchObject({ panel: null, crossing: 'missing', band: 'INEZ-01', admissions: 1, stamp: 'boarding', fileReceipt: true })
+    expect(pending.view()).toMatchObject({ panel: null, crossing: 'missing', band: 'LUCIA-01', admissions: 1, stamp: 'boarding', fileReceipt: true })
     pending.act({ type: 'resend' })
     expect(pending.effects).toEqual([])
     pending.act({ type: 'use', equipment: 'scanner' })
@@ -234,3 +234,4 @@ describe('crossing and the last ferry', () => {
     expect(story.effects.some(effect => effect.type === 'ferryDeparted')).toBe(false)
   })
 })
+
