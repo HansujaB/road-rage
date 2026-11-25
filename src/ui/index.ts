@@ -19,6 +19,7 @@ export function createUI(hud: HTMLElement, command: (cmd: UICommand) => void) {
   const render = (next: GameScreen) => {
     state = next
     const panel = next.story.panel || ''
+    const openedPanel = Boolean(panel && panel !== lastPanel)
     if (panel !== lastPanel) {
       collapsed = false
       lastPanel = panel
@@ -33,7 +34,8 @@ export function createUI(hud: HTMLElement, command: (cmd: UICommand) => void) {
     const scroll = hud.querySelector<HTMLElement>('.sheet-body')?.scrollTop || 0
     hud.innerHTML = content(next)
     const body = hud.querySelector<HTMLElement>('.sheet-body'); if (body) body.scrollTop = scroll
-    if (focused) hud.querySelector<HTMLElement>(`[data-focus="${focused}"]`)?.focus({preventScroll:true})
+    if (openedPanel) hud.querySelector<HTMLElement>('.equipment h2')?.focus({preventScroll:true})
+    else if (focused) hud.querySelector<HTMLElement>(`[data-focus="${focused}"]`)?.focus({preventScroll:true})
   }
   const content = (s: GameScreen): string => {
     if (s.screen === 'loading' || s.screen === 'unsupported') return `<div class="cover loading">${mark}<div class="load-copy"><span>${s.screen === 'loading' ? 'TUNING IN TO BRINE BAY' : 'SIGNAL UNAVAILABLE'}</span><h1>${s.screen === 'loading' ? 'The waterfront is waking up.' : 'Couldn’t open the waterfront.'}</h1><p>${s.screen === 'loading' ? `${s.progress}% loaded` : esc(s.title)}</p>${s.screen === 'loading' ? `<div class="progress"><i style="width:${s.progress}%"></i></div>` : ''}</div></div>`
@@ -65,7 +67,7 @@ export function createUI(hud: HTMLElement, command: (cmd: UICommand) => void) {
       title = 'Your shift, in receipts'; kicker = 'LAST EXIT FM / END OF SHIFT'
       inner = `<div class="receipt-copy"><p>${esc(v.taxiReceipt)}</p><p>${esc(v.scannerReceipt)}</p><p><b>Idempotency:</b> keeping the boarding number lets the gate recognize a retry. Storing its receipt lets the gate answer again without admitting someone twice.</p></div><div class="sheet-actions">${button('Replay dispatch','replayTaxi','secondary',v.busy)}${button('Replay scanner','replayScanner','secondary',v.busy)}${button('Back to Brine Bay','close','primary')}</div>`
     }
-    return `<section class="equipment ${collapsed?'collapsed':''}" aria-label="${esc(title)}"><div class="sheet-heading"><div><span class="overline">${kicker}</span><h2>${title}</h2></div><div class="sheet-heading-actions">${button(collapsed?'Expand':'Watch','collapse','sheet-icon')}${button('Back','close','sheet-icon')}</div></div><div class="sheet-body">${inner}</div></section>`
+    return `<section class="equipment ${collapsed?'collapsed':''}" aria-label="${esc(title)}"><div class="sheet-heading"><div><span class="overline">${kicker}</span><h2 tabindex="-1" data-focus="panel-heading">${title}</h2></div><div class="sheet-heading-actions">${button(collapsed?'Expand':'Watch','collapse','sheet-icon')}${button('Back','close','sheet-icon')}</div></div><div class="sheet-body">${inner}</div></section>`
   }
   hud.addEventListener('click', event => {
     const target = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-action]')
@@ -85,3 +87,4 @@ export function createUI(hud: HTMLElement, command: (cmd: UICommand) => void) {
   window.addEventListener('pointerup', () => { if (dragging) { dragging = false; render(state) } })
   return { render }
 }
+
