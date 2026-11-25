@@ -53,10 +53,10 @@ The team takes **lighting and city composition** from coastal crime-game imagery
 
 | Shot | Reference | Greybox capture | Art capture | Reviewer / revision |
 |---|---|---|---|---|
-| S01 booth to curb | R1 street + R2 | Pending | Pending | Pending |
-| S02 two taxi stands | R1 sign/shadow + R4 | Pending | Pending | Pending |
-| S03 pier scanner | R3 touch reach + R4 | Pending | Pending | Pending |
-| S04 departing ferry | R1 waterfront | Pending | Pending | Pending |
+| S01 booth to curb | R1 street + R2 | Pending | qa/screenshots/02-desktop-spawn.png | Browser QA; creative sign-off pending |
+| S02 two taxi stands | R1 sign/shadow + R4 | Pending | qa/screenshots/03-taxi-stalled.png | Browser QA; creative sign-off pending |
+| S03 pier scanner | R3 touch reach + R4 | Pending | qa/screenshots/06-scanner-restored.png | Browser QA; creative sign-off pending |
+| S04 departing ferry | R1 waterfront | Pending | qa/screenshots/09-ferry-departure.png | Browser QA; creative sign-off pending |
 
 ## D03. District layout and locked shots
 
@@ -198,6 +198,8 @@ Use **Barlow Condensed** for signage/headings, **Atkinson Hyperlegible Next** fo
 | Release record | Fill during implementation |
 |---|---|
 | Production URL and build commit | Pending deployment |
+| Source repository | [HansujaB/last-exit-fm](https://github.com/HansujaB/last-exit-fm), private, branch main |
+| Local preview | http://127.0.0.1:5174/ on the owner's computer. See qa/RELEASE.md for production-bundle browser checks. |
 | QA preview URL / verified build | Pending deployment |
 | QA and production experiment dashboard links | Pending account setup |
 | Free-tier usage check and timestamp | Pending operator verification |
