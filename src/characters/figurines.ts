@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { sculptLuciaFace, sculptLuciaHair } from './lucia'
 
 type XYZ = [number, number, number]
-type Ring = [height: number, halfWidth: number, halfDepth: number, forward?: number]
+type Ring = [height: number, halfWidth: number, halfDepth: number, forward?: number, sideways?: number]
 type Cast = 'jason' | 'lucia' | 'rider'
 const studioPaint = new MeshStandardMaterial({ vertexColors: true, roughness: .79 })
 const sphere = new SphereGeometry(1, 22, 14)
@@ -35,10 +35,10 @@ export class Sculpt {
   }
   form(rings: Ring[], tint: string, at: XYZ = [0,0,0], sides = 28) {
     const points: number[] = [], indices: number[] = []
-    for (const [y,w,d,z=0] of rings) {
+    for (const [y,w,d,z=0,x=0] of rings) {
       for (let i=0; i<sides; i++) {
         const a = 2*Math.PI*i/sides
-        points.push(w*Math.sin(a),y,z+d*Math.cos(a))
+        points.push(x+w*Math.sin(a),y,z+d*Math.cos(a))
       }
     }
     for (let j=0; j<rings.length-1; j++) for (let i=0; i<sides; i++) {
@@ -166,11 +166,12 @@ export function makeFigure(kind:Cast,jacket='#e8e1cb',skin='#c99778'){
   const arms=[new Group(),new Group()]
   g.add(upper,left,right,...arms)
   upper.add(part(key+'-body',s=>{
-    s.form([[.50,.13,.09],[.54,.16,.112],[.61,.145,.109],[.69,.127,.095],[.80,.15,.10],[.94,.18,.118],[1.035,.178,.098],[1.066,.095,.068]],skin)
+    if(female) s.form([[.56,.146,.101],[.63,.137,.102],[.69,.125,.091],[.75,.134,.099]],skin)
+    else s.form([[.50,.13,.09],[.54,.16,.112],[.61,.145,.109],[.69,.127,.095],[.80,.15,.10],[.94,.18,.118],[1.035,.178,.098],[1.066,.095,.068]],skin)
     s.oval([0,1.059,-.006],[.088,.11,.074],skin)
     if(female) {
       s.form([[.706,.136,.105],[.722,.137,.108],[.762,.141,.112],[.823,.157,.119],
-        [.89,.174,.131,.008],[.941,.168,.123,.005],[.984,.166,.100],[1.003,.110,.076]],top)
+        [.89,.174,.131,.008],[.941,.174,.123,.005],[.980,.187,.106],[1.002,.161,.087],[1.014,.087,.071]],top)
       s.form([[.71,.138,.107],[.726,.14,.109]],'#b62760')
       s.line([[-.113,1.004,.041],[-.074,.985,.092],[0,.977,.108],[.074,.985,.092],[.113,1.004,.041]],.006,'#a92754')
     } else s.form([[.582,.149,.108],[.78,.145,.11],[.86,.166,.12],[.943,.185,.123],[.994,.151,.103]],top)
@@ -223,10 +224,15 @@ export function makeFigure(kind:Cast,jacket='#e8e1cb',skin='#c99778'){
         const hipSide=side>0
         const elbow:XYZ=hipSide?[.124,-.157,-.001]:[-.047,-.174,.009]
         const wrist:XYZ=hipSide?[.047,-.262,.061]:[-.08,-.331,.054]
-        s.oval([side*.009,-.023,0],[.055,.061,.062],top)
-        s.limb([side*.006,-.02,0],elbow,.051,.053,top)
-        s.oval(elbow,[.043,.044,.044],top)
-        s.limb(elbow,wrist,.040,.041,top)
+        const sleeve:Ring[]=[
+          [wrist[1]-.004,.043,.041,wrist[2],wrist[0]],
+          [wrist[1]+.027,.038,.039,wrist[2]-.006,wrist[0]+(elbow[0]-wrist[0])*.18],
+          [(elbow[1]+wrist[1])/2,.039,.040,(elbow[2]+wrist[2])/2,(elbow[0]+wrist[0])/2],
+          [elbow[1],.046,.045,elbow[2],elbow[0]],
+          [elbow[1]*.55,.050,.052,elbow[2]*.5,elbow[0]*.55],
+          [-.035,.057,.062,0,side*.014],[-.006,.056,.058,0,side*.004],
+          [.019,.030,.042,0,-side*.011],[.022,.008,.016,0,-side*.018]]
+        s.form(sleeve,top)
         s.oval(wrist,[.044,.027,.044],'#b92a62',[0,0,hipSide?-.30:.12])
         const [x,y,z]=wrist
         s.oval([x-.002,y-.035,z+.008],[.034,.039,.028],skin,[0,0,hipSide?-.23:.10])
