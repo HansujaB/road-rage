@@ -15,17 +15,18 @@ export function createUI(hud: HTMLElement, command: (cmd: UICommand) => void) {
   let controlsOpen = false
   let collapsed = false
   let lastPanel = ''
-  let dragging = false
+  let dragPointer: number | null = null
   const render = (next: GameScreen) => {
     state = next
     const panel = next.story.panel || ''
     const openedPanel = Boolean(panel && panel !== lastPanel)
     if (panel !== lastPanel) {
       collapsed = false
+      dragPointer = null
       lastPanel = panel
     }
     // Keep the native range element alive throughout a drag.
-    if (dragging && panel === 'routing') {
+    if (dragPointer !== null && panel === 'routing') {
       const val = hud.querySelector<HTMLElement>('[data-split-value]')
       if (val) val.textContent = `${next.story.splitA} / ${12-next.story.splitA}`
       return
@@ -83,8 +84,19 @@ export function createUI(hud: HTMLElement, command: (cmd: UICommand) => void) {
     if (target.id === 'split') command({type:'split',value:Number(target.value)})
     if (target.dataset.action === 'receipt') command({type:'fileReceipt',value:target.checked})
   })
-  hud.addEventListener('pointerdown', event => { if ((event.target as HTMLElement).id === 'split') dragging = true })
-  window.addEventListener('pointerup', () => { if (dragging) { dragging = false; render(state) } })
+  hud.addEventListener('pointerdown', event => { if ((event.target as HTMLElement).id === 'split') dragPointer = event.pointerId })
+  const endDrag = (event: PointerEvent) => {
+    if (event.pointerId !== dragPointer) return
+    dragPointer = null
+    render(state)
+  }
+  window.addEventListener('pointerup', endDrag)
+  window.addEventListener('pointercancel', endDrag)
+  window.addEventListener('blur', () => {
+    if (dragPointer === null) return
+    dragPointer = null
+    render(state)
+  })
   return { render }
 }
 
