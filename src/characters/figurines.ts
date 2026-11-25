@@ -76,10 +76,9 @@ function part(key:string, build:(sculpt:Sculpt)=>void) {
   return mesh
 }
 const hair='#332321', hairLight='#654437', edge='#29272a', ivory='#f6ebd6'
-function drawFace(s:Sculpt,kind:Cast,skin:string) {
-  const female=kind==='lucia'
+function drawFace(s:Sculpt,kind:Exclude<Cast,'lucia'>,skin:string) {
   const cheek=new Color(skin).lerp(new Color('#b65e4d'),.25).getStyle()
-  const lip=female?'#b25754':'#986257'
+  const lip='#986257'
   // Profile rings narrow through the chin and swell beneath the cheekbones.
   s.form([[1.078,.033,.043,.074],[1.107,.097,.103,.066],[1.145,.151,.14,.043],
     [1.216,.202,.17,.022],[1.285,.229,.19,.014],[1.37,.242,.202,.005],
@@ -87,15 +86,14 @@ function drawFace(s:Sculpt,kind:Cast,skin:string) {
   for(const side of [-1,1]) {
     s.oval([side*.234,1.322,.01],[.043,.065,.038],skin,[0,0,side*.14])
     s.oval([side*.254,1.323,.033],[.020,.038,.016],cheek)
-    if(female) s.oval([side*.248,1.266,.035],[.014,.016,.014],'#e0b25e')
     const x=side*.097
     // Almond whites overlap the lid just enough to create a clean lash silhouette.
     s.oval([x,1.345,.178],[.072,.038,.028],edge,[0,side*.27,side*.09])
     s.oval([x,1.34,.182],[.067,.031,.03],'#eee2ce',[0,side*.27,side*.08])
-    s.oval([x-side*.005,1.34,.209],[.026,.028,.008],female?'#694d31':'#64705a')
+    s.oval([x-side*.005,1.34,.209],[.026,.028,.008],'#64705a')
     s.oval([x-side*.005,1.34,.215],[.014,.020,.006],'#201c20')
     s.oval([x-.008,1.350,.221],[.006,.006,.004],'#fff6e2')
-    s.line([[side*.036,1.383,.203],[side*.085,1.399,.200],[side*.134,1.409,.177],[side*.17,1.402,.151]],female?.009:.012,hair)
+    s.line([[side*.036,1.383,.203],[side*.085,1.399,.200],[side*.134,1.409,.177],[side*.17,1.402,.151]],.012,hair)
     s.line([[side*.042,1.345,.203],[side*.097,1.369,.206],[side*.157,1.351,.171]],.005,edge)
     s.line([[side*.055,1.306,.197],[side*.104,1.303,.19],[side*.146,1.314,.17]],.003,cheek)
     s.oval([side*.024,1.268,.213],[.025,.018,.026],skin)
@@ -103,8 +101,8 @@ function drawFace(s:Sculpt,kind:Cast,skin:string) {
   }
   s.oval([0,1.31,.196],[.033,.072,.042],skin,[-.16,0,0])
   s.oval([0,1.275,.226],[.035,.028,.029],skin)
-  s.line([[-.066,1.203,.187],[-.025,1.207,.202],[0,1.204,.207],[.024,1.207,.202],[.061,1.209,.19]],female?.009:.006,lip)
-  s.oval([0,1.191,.194],[.046,.011,.011],female?'#ca7770':'#bb8271')
+  s.line([[-.066,1.203,.187],[-.025,1.207,.202],[0,1.204,.207],[.024,1.207,.202],[.061,1.209,.19]],.006,lip)
+  s.oval([0,1.191,.194],[.046,.011,.011],'#bb8271')
   if(kind==='jason'){
     const stubble='#795747'
     for(const side of [-1,1]){
@@ -120,8 +118,7 @@ function drawFace(s:Sculpt,kind:Cast,skin:string) {
   }
 }
 
-function drawHair(s:Sculpt,kind:Cast) {
-  const female=kind==='lucia'
+function drawHair(s:Sculpt,kind:Exclude<Cast,'lucia'>) {
   s.form([[1.41,.236,.203,-.013],[1.485,.249,.211,-.01],[1.56,.229,.198,-.011],
     [1.625,.181,.16,-.014],[1.674,.1,.094,-.014],[1.685,.004,.004]],hair)
   for(const side of [-1,1]){
@@ -141,18 +138,10 @@ function drawHair(s:Sculpt,kind:Cast) {
     }
     s.oval([0,1.47,.215],[.041,.02,.007],'#2b2524')
   } else {
-    const strands=female?20:10
+    const strands=10
     for(let i=0;i<strands;i++){
       const a=(i/strands)*Math.PI*2,dx=Math.sin(a),dz=Math.cos(a)
-      s.line([[dx*.22,1.422,.187*dz],[dx*.241,1.50,.205*dz],[dx*.178,1.607,.16*dz-.022],[dx*.06,1.65,-.095]],female?.013:.009,i%3===0?hairLight:hair)
-    }
-    if(female){
-      s.oval([0,1.657,-.137],[.125,.084,.125],hair)
-      for(let i=0;i<12;i++){
-        const a=i*.524,px=Math.sin(a)*.105,pz=Math.cos(a)*.066
-        s.line([[px*.35,1.687,-.123],[px*.95,1.655,-.224+pz],[px*1.2,1.55,-.298+pz],[px*.9+.04,1.4,-.272+pz],[px*.56+.062,1.30,-.234+pz]],.026,i%4===0?hairLight:hair)
-      }
-      for(const j of [-1,1]) s.line([[j*.082,1.60,.164],[j*.17,1.52,.173],[j*.19,1.431,.163],[j*.17,1.369,.18],[j*.188,1.302,.154]],.017,hair)
+      s.line([[dx*.22,1.422,.187*dz],[dx*.241,1.50,.205*dz],[dx*.178,1.607,.16*dz-.022],[dx*.06,1.65,-.095]],.009,i%3===0?hairLight:hair)
     }
   }
 }
