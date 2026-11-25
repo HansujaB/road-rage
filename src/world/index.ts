@@ -1,4 +1,5 @@
 import { createCabFleet } from '../vehicles/dispatch'
+import { mergeStatic } from './mergeStatic'
 import { makeFigure } from '../characters/figurines'
 import * as THREE from 'three'
 import { addHarborSkyline } from './harbor'
@@ -36,6 +37,7 @@ export async function createWorld(scene: THREE.Scene, onProgress?: (fraction: nu
   dressSouthShops(scene)
   // Atmospheric gradient dome, warmer at the horizon.
   const sky = new THREE.Mesh(new THREE.SphereGeometry(180,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{},vertexShader:'varying vec3 vWorld; void main(){ vec4 w=modelMatrix*vec4(position,1.); vWorld=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',fragmentShader:'varying vec3 vWorld; void main(){ float h=clamp(normalize(vWorld).y*1.8,0.,1.); gl_FragColor=vec4(mix(vec3(1.0,.67,.51),vec3(.31,.28,.46),h),1.); }'}));scene.add(sky)
+  const skylineAndLights = new Set(scene.children)
   box(scene,0,-.35,0,100,.6,90,M.road);box(scene,0,-.48,0,320,.2,320,mat('#6b7379'));box(scene,0,-.05,33,90,.1,14,M.sidewalk);box(scene,0,-.05,-17,90,.1,5,M.sidewalk)
   box(scene,0,-.16,-43,110,.2,18,M.water)
   // Road markings establish the long street and pedestrian crossings.
@@ -65,6 +67,13 @@ export async function createWorld(scene: THREE.Scene, onProgress?: (fraction: nu
   for(const [x,z] of [[-31,19],[-9,21],[22,20],[39,12],[27,-13]])solid(x,z,.6,.6,8)
   // Pier silhouette remains present before its detail is requested.
   box(scene,37,-.04,-25,15,.2,22,M.cream);box(scene,45,-.04,-34,14,.2,8,M.cream)
+  const streetFurniture = new THREE.Group()
+  scene.attach(disc)
+  for (const part of [...scene.children]) {
+    if (part !== disc && !skylineAndLights.has(part)) streetFurniture.add(part)
+  }
+  scene.add(streetFurniture)
+  mergeStatic(streetFurniture)
   const ferry=new THREE.Group();ferry.position.set(43,0,-39);scene.add(ferry);dressFerry(ferry)
   box(ferry,0,1,0,17,2,5,M.coral);box(ferry,-1,2.6,0,9,1.6,4,M.cream);box(ferry,-1,3.45,0,9.4,.15,4.3,M.dark);box(ferry,-1,2.9,2.05,6,.8,.08,M.glass);column(ferry,2,5,0,.08,3,M.dark);ball(ferry,-4,3.7,-1.5,.22,M.yellow);ball(ferry,2,3.7,1.5,.22,M.yellow);label(ferry,'VICE CITY FERRY',0,1.1,2.52,7,.6,'#dd665b').name='ferrySign'
   // Named interactables are visible even if deferred decorative detail fails.

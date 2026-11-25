@@ -10,7 +10,7 @@ export function mergeStatic(group:THREE.Group) {
     if (!(object instanceof THREE.Mesh) || object instanceof THREE.InstancedMesh || Array.isArray(object.material)) return
     const geometry=object.geometry
     const layout=Object.keys(geometry.attributes).sort().map(key=>key+':'+geometry.attributes[key].itemSize).join(',')
-    const key=object.material.uuid+'|'+layout+'|'+!!geometry.index
+    const key=[object.material.uuid,layout,!!geometry.index,object.castShadow,object.receiveShadow].join('|')
     let set=sets.get(key);if(!set){set={material:object.material,meshes:[],geometries:[]};sets.set(key,set)}
     set.meshes.push(object);set.geometries.push(geometry.clone().applyMatrix4(inverse.clone().multiply(object.matrixWorld)))
   })
@@ -20,6 +20,8 @@ export function mergeStatic(group:THREE.Group) {
     for(const geometry of set.geometries)geometry.dispose()
     if(!merged)continue
     for(const mesh of set.meshes)mesh.removeFromParent()
-    const mesh=new THREE.Mesh(merged,set.material);mesh.name='Merged static scenery';group.add(mesh)
+    const mesh=new THREE.Mesh(merged,set.material);mesh.name='Merged static scenery'
+    mesh.castShadow=set.meshes[0].castShadow;mesh.receiveShadow=set.meshes[0].receiveShadow
+    group.add(mesh)
   }
 }
