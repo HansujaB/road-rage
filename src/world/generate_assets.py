@@ -17,7 +17,6 @@ def export(name,parts):
  j=json.dumps(gltf,separators=(',',':')).encode();j+=b' '*((-len(j))%4); b=binary+b'\0'*((-len(binary))%4)
  glb=struct.pack('<4sII',b'glTF',2,12+8+len(j)+8+len(b))+struct.pack('<I4s',len(j),b'JSON')+j+struct.pack('<I4s',len(b),b'BIN\0')+b
  (out/(name+'.glb')).write_bytes(glb)
-export('taxi',[('body',[0,.7,0],[3.4,.8,1.5],'yellow'),('cabin',[0,1.3,0],[1.8,.65,1.38],'cream'),('window',[0,1.35,.7],[1.3,.45,.06],'glass'),('roof sign',[0,1.75,0],[.8,.2,.4],'dark')]+[(f'wheel {x} {z}',[x,.38,z],[.65,.65,.2],'dark') for x in (-1,1) for z in (-.75,.75)])
 export('avatar',[('jacket',[0,1.05,0],[.62,.75,.34],'cream'),('stripe',[0,1.15,.18],[.62,.08,.03],'coral'),('head',[0,1.67,0],[.45,.45,.4],'skin'),('hair',[0,1.9,0],[.46,.13,.4],'dark'),('bag',[.36,.95,-.24],[.38,.42,.18],'coral')])
 export('booth',[('walls',[0,2.1,0],[8,4.2,5],'cream'),('roof',[0,4.3,0],[8.6,.35,5.5],'dark'),('stripe',[0,2.4,-2.54],[8,.65,.1],'coral')])
 export('ferry',[('hull',[0,1,0],[17,2,5],'coral'),('deckhouse',[-1,2.6,0],[9,1.6,4],'cream'),('roof',[-1,3.45,0],[9.4,.15,4.3],'dark'),('windows',[-1,2.9,2.05],[6,.8,.08],'glass'),('mast',[2,5,0],[.16,3,.16],'dark')])
