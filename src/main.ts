@@ -1,8 +1,9 @@
-import { PCFSoftShadowMap, PerspectiveCamera, Scene, WebGLRenderer } from 'three'
+import { PCFSoftShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
 import { anchors, castNames, type Equipment } from './contracts'
 import { idlePlayer } from './fixtures'
 import type { GameScreen, UICommand } from './game-view'
 import { createPlayer } from './player'
+import { routeCue } from './player/route'
 import { openSave } from './storage'
 import { createStory } from './story'
 import { createAudio } from './story/audio'
@@ -16,6 +17,7 @@ const save = openSave()
 const audio = createAudio()
 const scene = new Scene()
 const camera = new PerspectiveCamera(58, 1, 0.08, 260)
+const cameraForward = new Vector3()
 let world: Awaited<ReturnType<typeof createWorld>>
 let player: Awaited<ReturnType<typeof createPlayer>>
 let renderer: WebGLRenderer
@@ -73,6 +75,11 @@ function sync() {
     previousView = signature
     if (screen === 'playing' && view.caption && lastCaption !== view.caption) audio.radio(view.caption)
     lastCaption = view.caption
+  }
+  const route = enabled && hud.querySelector<HTMLElement>('[data-route]')
+  if (route) {
+    const cue = routeCue(view.phase, pose, camera.getWorldDirection(cameraForward))
+    if (route.textContent !== cue) route.textContent = cue
   }
 }
 
