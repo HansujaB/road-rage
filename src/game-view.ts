@@ -1,0 +1,48 @@
+import type { Equipment, Phase, WorldEffect } from './contracts'
+
+export type Panel = 'practice' | 'routing' | 'taxiReceipt' | 'trace' | 'scanner' | 'receipts' | null
+export type StoryCommand =
+  | { type: 'use'; equipment: Equipment }
+  | { type: 'split'; value: number }
+  | { type: 'stamp'; value: 'transmission' | 'boarding' }
+  | { type: 'fileReceipt'; value: boolean }
+  | { type: 'close' | 'continue' | 'dispatch' | 'rewind' | 'send' | 'resend' | 'wait' | 'inspect' | 'reset' | 'restart' | 'replayTaxi' | 'replayScanner' }
+
+export interface StoryView {
+  phase: Phase
+  panel: Panel
+  objective: string
+  caption: string
+  feedback: string
+  queueA: number
+  queueB: number
+  splitA: number
+  tick: number
+  busy: boolean
+  canRewind: boolean
+  stamp: 'transmission' | 'boarding'
+  fileReceipt: boolean
+  admissions: number
+  band: string
+  trace: string[]
+  crossing: 'ready' | 'missing' | 'failed' | 'complete'
+  taxiReceipt: string
+  scannerReceipt: string
+}
+export interface StoryHooks {
+  effect(event: WorldEffect): void
+  save(snapshot: unknown): void
+}
+export interface GameScreen {
+  screen: 'loading' | 'start' | 'playing' | 'pause' | 'unsupported'
+  progress: number
+  title: string
+  sound: boolean
+  reducedMotion: boolean
+  candidate: Equipment | null
+  touch: boolean
+  resumed: boolean
+  story: StoryView
+}
+type ScreenAction = 'start' | 'pause' | 'resume' | 'sound' | 'motion' | 'jump' | 'interact'
+export type UICommand = StoryCommand | { [K in ScreenAction]: { type: K } }[ScreenAction]
