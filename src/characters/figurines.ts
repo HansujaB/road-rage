@@ -3,6 +3,7 @@ import {
   Matrix4, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, TubeGeometry, Vector3
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { sculptLuciaFace } from './lucia'
 
 type XYZ = [number, number, number]
 type Ring = [height: number, halfWidth: number, halfDepth: number, forward?: number]
@@ -14,7 +15,7 @@ const tinySphere = new SphereGeometry(1, 8, 6)
 const cache = new Map<string, BufferGeometry>()
 
 // Each painted sculpture is baked into one draw per independently moving joint.
-class Sculpt {
+export class Sculpt {
   parts: BufferGeometry[] = []
   add(geometry: BufferGeometry, tint: string, at: XYZ, scale: XYZ = [1,1,1], angle: XYZ = [0,0,0]) {
     const shape = geometry.clone()
@@ -180,7 +181,9 @@ export function makeFigure(kind:Cast,jacket='#e8e1cb',skin='#c99778'){
       s.line([[-.065,1.034,.066],[-.048,.985,.112],[.011,.913,.13],[.066,1.025,.077]],.004,'#a69e87')
       s.oval([.009,.905,.131],[.013,.021,.005],'#b8b9ab',[0,0,-.25])
     }
-    drawFace(s,kind,skin); drawHair(s,kind)
+    if (female) sculptLuciaFace(s,skin)
+    else drawFace(s,kind,skin)
+    drawHair(s,kind)
   }))
   for(const [i,side] of [-1,1].entries()){
     const leg=i===0?left:right
