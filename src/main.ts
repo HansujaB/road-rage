@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Scene, WebGLRenderer } from 'three'
+import { PCFSoftShadowMap, PerspectiveCamera, Scene, WebGLRenderer } from 'three'
 import { anchors, type Equipment } from './contracts'
 import { idlePlayer } from './fixtures'
 import type { GameScreen, UICommand } from './game-view'
@@ -148,6 +148,8 @@ async function boot() {
     return
   }
   renderer = new WebGLRenderer({ canvas, context, antialias: true, alpha: false })
+  renderer.shadowMap.enabled = !touch
+  renderer.shadowMap.type = PCFSoftShadowMap
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
   resize()
   window.addEventListener('resize', resize)
