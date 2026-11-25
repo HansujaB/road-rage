@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { addHarborSkyline } from './harbor'
+import { addWaterfront } from './waterfront'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { anchors, type Obstacle, type WorldEffect, type WorldFrame } from '../contracts'
 
@@ -25,6 +26,7 @@ export async function createWorld(scene: THREE.Scene, onProgress?: (fraction: nu
   const hemi=new THREE.HemisphereLight('#ffe0c4','#41546a',2.05);scene.add(hemi)
   const sun=new THREE.DirectionalLight('#ffba85',2.6);sun.position.set(-25,35,18);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-55;sun.shadow.camera.right=55;sun.shadow.camera.top=55;sun.shadow.camera.bottom=-55;sun.shadow.normalBias=.03;scene.add(sun)
   addHarborSkyline(scene)
+  addWaterfront(scene)
   // Atmospheric gradient dome, warmer at the horizon.
   const sky = new THREE.Mesh(new THREE.SphereGeometry(180,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{},vertexShader:'varying vec3 vWorld; void main(){ vec4 w=modelMatrix*vec4(position,1.); vWorld=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',fragmentShader:'varying vec3 vWorld; void main(){ float h=clamp(normalize(vWorld).y*1.8,0.,1.); gl_FragColor=vec4(mix(vec3(1.0,.67,.51),vec3(.31,.28,.46),h),1.); }'}));scene.add(sky)
   box(scene,0,-.35,0,100,.6,90,M.road);box(scene,0,-.48,0,320,.2,320,mat('#6b7379'));box(scene,0,-.05,33,90,.1,14,M.sidewalk);box(scene,0,-.05,-17,90,.1,5,M.sidewalk)
@@ -53,7 +55,8 @@ export async function createWorld(scene: THREE.Scene, onProgress?: (fraction: nu
   function lamp(x:number,z:number){column(scene,x,2.5,z,.08,5,M.dark);box(scene,x,5,z,1.1,.15,.4,M.dark);ball(scene,x+.4,4.88,z,.15,M.yellow);const glow=new THREE.Mesh(new THREE.CircleGeometry(2.5,20),new THREE.MeshBasicMaterial({color:'#ffd294',transparent:true,opacity:.08,depthWrite:false}));glow.rotation.x=-Math.PI/2;glow.position.set(x,.025,z);scene.add(glow)}
   for(const x of [-34,-23,0,20,33]){lamp(x,20);lamp(x,-14)}
   function palm(x:number,z:number){column(scene,x,3,z,.22,6,M.trunk);for(let i=0;i<7;i++){const a=i*Math.PI*2/7;const leaf=box(scene,x+Math.sin(a)*1.15,6,z+Math.cos(a)*1.15,.55,.14,2.7,M.foliage,a);leaf.rotation.x=.22}solid(x,z,.5,.5,6)}
-  palm(-23,23);palm(34,18);palm(25,-13)
+  // Palm trunks have independent collision proxies.
+  for(const [x,z] of [[-31,19],[-9,21],[22,20],[39,12],[27,-13]])solid(x,z,.6,.6,8)
   // Pier silhouette remains present before its detail is requested.
   box(scene,37,-.04,-25,15,.2,22,M.cream);box(scene,45,-.04,-34,14,.2,8,M.cream)
   const ferry=new THREE.Group();ferry.position.set(43,0,-39);scene.add(ferry)
