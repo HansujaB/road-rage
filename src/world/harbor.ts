@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeStatic } from './mergeStatic'
 
 /** Distant illuminated harbor, entirely original geometry. Window grids share one draw call. */
 export function addHarborSkyline(scene: THREE.Scene) {
@@ -35,5 +36,6 @@ export function addHarborSkyline(scene: THREE.Scene) {
   const supportL=solid(64,8,-75,.3,18,.3,dark);supportL.rotation.z=-.44;const supportR=solid(72,8,-75,.3,18,.3,dark);supportR.rotation.z=.44
   // Pools of color on the water suggest reflections without expensive shaders.
   const reflection=new THREE.InstancedMesh(box,neon,44);for(let i=0;i<44;i++){dummy.position.set(-85+i*4,.005,-55-(i%5)*3);dummy.scale.set(1+(i%4),.02,.14);dummy.updateMatrix();reflection.setMatrixAt(i,dummy.matrix)}group.add(reflection)
+  mergeStatic(group)
   return group
 }

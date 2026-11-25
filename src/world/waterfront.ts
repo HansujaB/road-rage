@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeStatic } from './mergeStatic'
 
 /** Street-level layers: stone paving, palm canopies, neon and the lit quay. */
 export function addWaterfront(scene:THREE.Scene) {
@@ -39,5 +40,6 @@ export function addWaterfront(scene:THREE.Scene) {
   item(13,4.18,23.8,13.7,.12,.13,coral);item(13,3.15,23.75,13.7,.09,.13,warm)
   item(-17,4.18,28.35,7.4,.11,.13,coral)
   for(let x=7;x<20;x+=.7)item(x,3.25,23.75,.13,.13,.1,warm)
+  mergeStatic(g)
   return g
 }
