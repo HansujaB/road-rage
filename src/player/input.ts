@@ -30,7 +30,7 @@ export function createInput(canvas: HTMLCanvasElement, handlers: InputHandlers) 
   parent?.append(stick)
 
   if (!canvas.hasAttribute('tabindex')) canvas.tabIndex = 0
-  if (!canvas.hasAttribute('aria-label')) canvas.setAttribute('aria-label', 'Brine Bay gameplay')
+  if (!canvas.hasAttribute('aria-label')) canvas.setAttribute('aria-label', 'Vice City waterfront gameplay')
 
   let enabled = false
   let movePointer: number | null = null
@@ -198,3 +198,4 @@ export function createInput(canvas: HTMLCanvasElement, handlers: InputHandlers) 
     }
   }
 }
+
