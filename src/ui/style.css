@@ -3,3 +3,4 @@
 .controls-toggle{text-decoration:underline;text-underline-offset:3px}.title-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 20px;margin-top:7px;padding:12px 15px;background:#203b47ed;max-width:390px;font-size:12px;line-height:1.3}.title-controls span{display:flex;gap:8px}.title-controls b{color:#f5c95e;min-width:39px}@media(max-height:600px){.title-controls{grid-template-columns:repeat(4,minmax(0,1fr));max-width:650px}.title-controls span{display:block}.title-controls b{display:block}}
 .player-credit{font-size:12px;color:#e8d9c3;margin:-14px 0 20px}
 @media(min-width:801px) and (min-height:601px){.play-hud:has(.equipment) .radio-caption{bottom:calc(35vh + 12px)}}.play-hud:has(.equipment.collapsed) .radio-caption{bottom:88px}@media(max-width:800px),(max-height:600px){.play-hud:has(.equipment.collapsed) .radio-caption{bottom:78px}}
+@media(min-width:801px) and (min-height:601px){.sheet-body{align-items:safe center}}
