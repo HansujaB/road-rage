@@ -112,11 +112,11 @@ export function sculptLuciaHair(s:Sculpt){
   }
   patch(s,vertices,tris,dark)
   // A side part sweeps across the forehead and back above the ear.
-  for(let i=0;i<5;i++){
+  for(let i=0;i<3;i++){
     const n=i*.012
     lock(s,[[-.083+n,1.597+n*.8,.148-n],[-.022+n,1.565+n,.180-n*.5],
       [.09+n,1.527+n,.187-n*.75],[.183+n*.5,1.499+n*.6,.152-n],
-      [.224,1.454+n*.25,.084-n*.5],[.226,1.401,-.012]],.045,.022,i%2===0?mid:dark)
+      [.224,1.454+n*.25,.084-n*.5],[.226,1.401,-.012]],.055,.025,i===1?'#563730':mid)
   }
   for(let i=0;i<4;i++){
     const n=i*.013
@@ -129,18 +129,18 @@ export function sculptLuciaHair(s:Sculpt){
   lock(s,[[.179,1.513,.132],[.218,1.447,.109],[.211,1.385,.141],
     [.184,1.348,.154],[.190,1.315,.137]],.016,.012,mid)
   // Lift the tied crown above the scalp, then fan the ponytail out to one side.
-  s.oval([.079,1.667,-.126],[.108,.10,.111],dark)
-  s.oval([.128,1.671,-.181],[.070,.064,.056],'#8f534e')
+  s.oval([-.079,1.667,-.126],[.118,.113,.117],dark)
+  s.oval([-.138,1.69,-.177],[.074,.064,.061],'#8f534e')
   const swatches=[mid,dark,'#634034','#49302b',warm]
   for(let i=0;i<16;i++){
     const angle=i*2*Math.PI/16, ox=Math.cos(angle),oz=Math.sin(angle)
     const h=.031*oz
-    lock(s,[[.111+ox*.027,1.69+h*.3,-.161+oz*.024],
-      [.17+ox*.057,1.758+h,-.207+oz*.050],[.246+ox*.068,1.716+h,-.223+oz*.063],
-      [.276+ox*.073,1.597+h,-.216+oz*.079],[.308+ox*.073,1.49+h,-.176+oz*.087],
-      [.301+ox*.071,1.379+h,-.138+oz*.076],[.335+ox*.060,1.291+h,-.091+oz*.065],
-      [.30+ox*.056,1.204+h,-.06+oz*.056],[.325+ox*.038,1.155+h,-.024+oz*.043]],
-      .042,.036,swatches[i%swatches.length])
+    lock(s,[[-.111+ox*.027,1.69+h*.3,-.161+oz*.024],
+      [-.191+ox*.057,1.774+h,-.207+oz*.050],[-.267+ox*.068,1.721+h,-.195+oz*.063],
+      [-.300+ox*.080,1.597+h,-.172+oz*.079],[-.337+ox*.080,1.49+h,-.139+oz*.087],
+      [-.351+ox*.072,1.375+h,-.115+oz*.076],[-.351+ox*.060,1.262+h,-.083+oz*.065],
+      [-.335+ox*.046,1.164+h,-.06+oz*.046],[-.295+ox*.018,1.097+h*.35,-.024+oz*.023]],
+      .045,.041,swatches[i%swatches.length])
   }
   // A few raised highlights follow the direction of the sweep.
   for(let i=0;i<4;i++){

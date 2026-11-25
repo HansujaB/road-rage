@@ -8,7 +8,7 @@ export function makeTitleScene(scene: Scene) {
   const jason = makeFigure('jason', '#f3e4c6', '#d89972')
   const lucia = makeFigure('lucia', '#cc496c', '#bf896a')
   jason.g.rotation.y = -.19
-  lucia.g.rotation.y = .19
+  lucia.g.rotation.y = -.24
   jason.left.rotation.x = .12
   jason.right.rotation.x = -.08
   jason.arms[1].rotation.z = .10
