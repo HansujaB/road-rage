@@ -1,4 +1,4 @@
-import type { Phase, WorldEffect } from '../contracts'
+import type { Equipment, Phase, WorldEffect } from '../contracts'
 import { backedUpStand } from '../fixtures'
 import type { Panel, StoryCommand, StoryHooks, StoryView } from '../game-view'
 import {
@@ -72,6 +72,7 @@ function restore(value: unknown): Checkpoint | null {
   const crossing = restoreCrossing(saved.crossing)
   if (!crossing) return null
   const { phase, taxiResult, taxiReplay, departurePending } = saved
+  if (phase !== 'booth' && phase !== 'practice' && saved.practiceTick !== finalTick) return null
   if (taxiResult !== null && (!taxiResult || !validSplit(taxiResult.splitA) ||
       !validSplit(taxiResult.firstSplit) || !dispatchRush(taxiResult.splitA).cleared)) return null
   if (['promenade', 'trace', 'crossing', 'ending'].includes(phase) && !taxiResult) return null
@@ -246,8 +247,8 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
     }
   }
 
-  function use(equipment: 'splitBox' | 'scanner') {
-    if (panel) return
+  function use(equipment: Equipment) {
+    if (panel || (equipment !== 'splitBox' && equipment !== 'scanner')) return
     switch (state.phase) {
       case 'booth':
         if (equipment !== 'splitBox') return
@@ -327,7 +328,10 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
         break
       case 'promenade':
       case 'trace':
+      case 'ending':
         state.traceTick = 0
+        state.crossing = newCrossing(defaultSettings)
+        state.departurePending = false
         state.phase = 'promenade'
         break
       case 'crossing':

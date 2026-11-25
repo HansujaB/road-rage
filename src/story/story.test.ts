@@ -109,13 +109,17 @@ describe('crossing and the last ferry', () => {
     expect(story.view()).toMatchObject({ phase: 'trace', tick: 2, admissions: 1, busy: true })
     expect(story.view().trace).toHaveLength(2)
     story.act({ type: 'continue' })
-    story.update(3)
-    expect(story.view()).toMatchObject({ phase: 'trace', tick: 4, admissions: 2, busy: false })
-    expect(story.view().trace.join(' ')).toMatch(/TX-001.*PIER-001.*acknowledgment was lost.*TX-002.*PIER-002/)
-    expect(story.effects.filter(event => event.type === 'gateOpened')).toHaveLength(2)
-    expect(story.effects.filter(event => event.type === 'duplicate')).toHaveLength(1)
-    story.act({ type: 'continue' })
-    expect(story.view()).toMatchObject({ phase: 'crossing', panel: 'scanner', admissions: 0, crossing: 'ready', band: 'INEZ-01', trace: [] })
+    story.act({ type: 'close' })
+    const restored = story.reload()
+    expect(restored.effects).toEqual([])
+    restored.update(3)
+    expect(restored.view()).toMatchObject({ phase: 'trace', panel: null, tick: 4, admissions: 2, busy: false })
+    expect(restored.view().trace.join(' ')).toMatch(/TX-001.*PIER-001.*acknowledgment was lost.*TX-002.*PIER-002/)
+    expect(story.effects.filter(event => event.type === 'gateOpened')).toHaveLength(1)
+    expect(restored.effects).toEqual([{ type: 'scan' }, { type: 'gateOpened' }, { type: 'duplicate' }])
+    restored.act({ type: 'use', equipment: 'scanner' })
+    restored.act({ type: 'continue' })
+    expect(restored.view()).toMatchObject({ phase: 'crossing', panel: 'scanner', admissions: 0, crossing: 'ready', band: 'INEZ-01', trace: [] })
   })
 
   it.each([
@@ -215,5 +219,18 @@ describe('crossing and the last ferry', () => {
 
   it('recovers an invalid snapshot as a new shift', () => {
     expect(shift({ phase: 'ending', crossing: { phase: 'complete', admissions: 100 } }).view().phase).toBe('booth')
+  })
+
+  it('restarts the pier checkpoint from the ending and keeps the dispatch receipt', () => {
+    const story = shift()
+    enterScanner(story)
+    armScanner(story)
+    boardBoth(story)
+    const taxi = story.view().taxiReceipt
+    story.act({ type: 'close' })
+    story.act({ type: 'restart' })
+    story.update(6)
+    expect(story.view()).toMatchObject({ phase: 'promenade', panel: null, taxiReceipt: taxi, scannerReceipt: '' })
+    expect(story.effects.some(effect => effect.type === 'ferryDeparted')).toBe(false)
   })
 })
