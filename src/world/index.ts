@@ -4,6 +4,7 @@ import { addHarborSkyline } from './harbor'
 import { addWaterfront } from './waterfront'
 import { addAvenue } from './avenue'
 import { dressFerry } from './ferry'
+import { dressSouthShops } from './south'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { anchors, type Obstacle, type WorldEffect, type WorldFrame } from '../contracts'
 
@@ -31,6 +32,7 @@ export async function createWorld(scene: THREE.Scene, onProgress?: (fraction: nu
   addHarborSkyline(scene)
   addWaterfront(scene)
   addAvenue(scene)
+  dressSouthShops(scene)
   // Atmospheric gradient dome, warmer at the horizon.
   const sky = new THREE.Mesh(new THREE.SphereGeometry(180,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{},vertexShader:'varying vec3 vWorld; void main(){ vec4 w=modelMatrix*vec4(position,1.); vWorld=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',fragmentShader:'varying vec3 vWorld; void main(){ float h=clamp(normalize(vWorld).y*1.8,0.,1.); gl_FragColor=vec4(mix(vec3(1.0,.67,.51),vec3(.31,.28,.46),h),1.); }'}));scene.add(sky)
   box(scene,0,-.35,0,100,.6,90,M.road);box(scene,0,-.48,0,320,.2,320,mat('#6b7379'));box(scene,0,-.05,33,90,.1,14,M.sidewalk);box(scene,0,-.05,-17,90,.1,5,M.sidewalk)
