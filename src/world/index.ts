@@ -98,6 +98,7 @@ export async function createWorld(scene: THREE.Scene, onProgress?: (fraction: nu
   const fleet=createCabFleet(scene,taxiAsset);let clock=0, ferryGoing=false, gateTime=0, pendingGateCycles=0, previousPhase: WorldFrame['phase'] | null=null
   onProgress?.(1)
   let boardingTime = 0
+  let transferTime = 1
   return {
     obstacles,
     assignLead(lead: Lead) {
@@ -119,6 +120,7 @@ export async function createWorld(scene: THREE.Scene, onProgress?: (fraction: nu
       } catch { /* The original silhouette remains playable. */ }
     },
     effect(event: WorldEffect) {
+      if (event.type === 'riderMoved') transferTime = 0
       if (event.type === 'cabDeparted') fleet.depart(event.stand)
       if (event.type === 'ferryDeparted') ferryGoing = true
       if (event.type === 'gateOpened') pendingGateCycles++
@@ -161,6 +163,7 @@ export async function createWorld(scene: THREE.Scene, onProgress?: (fraction: nu
       runner.arms[0].rotation.x = -gait*.72
       runner.arms[1].rotation.x = gait*.72
       runner.body.position.y = frame.pose.grounded ? Math.abs(gait)*.035 : 0
+      transferTime = frame.reducedMotion ? 1 : Math.min(1,transferTime + dt / 2.4)
       passengers.forEach((p,i) => {
         const count=i<8?frame.queueA:frame.queueB, slot=i%8
         if(atPier) {
@@ -169,6 +172,9 @@ export async function createWorld(scene: THREE.Scene, onProgress?: (fraction: nu
         } else {
           p.g.visible=!aboard && slot<Math.min(8,count)
           p.g.position.set((i>=8?11:-20)+(slot%2)*.75,0,-3+Math.floor(slot/2)*.8)
+          if (i === 8 && frame.phase === 'practice' && frame.queueB === 1) {
+            p.g.position.x = -20 + 31*transferTime
+          }
         }
         p.g.rotation.y = frame.reducedMotion ? 0 : Math.sin(clock*.7+i)*.1
       })
