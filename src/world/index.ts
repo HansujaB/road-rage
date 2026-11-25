@@ -83,8 +83,81 @@ export async function createWorld(scene: THREE.Scene, onProgress?: (fraction: nu
   const inez=makeFigure('lucia','#cc496c','#bf896a');inez.g.position.set(34,0,-27);box(inez.g,.5,.55,0,.25,1.05,.55,M.roof);scene.add(inez.g)
   const fleet=createCabFleet(scene,taxiAsset);let clock=0, ferryGoing=false, gateTime=0, pendingGateCycles=0, previousPhase: WorldFrame['phase'] | null=null
   onProgress?.(1)
-  return { obstacles, async loadPier(){pier.visible=true; if (!ferry.userData.detailLoaded) { ferry.userData.detailLoaded=true; try { const detail=await loader.loadAsync('/art/ferry.glb'); for(const child of [...ferry.children]) if(child.name!=='ferrySign' && child.name!=='ferryDetail') child.visible=false; ferry.add(detail.scene) } catch { /* retain the procedural silhouette */ } }}, effect(event:WorldEffect){if(event.type==='cabDeparted')fleet.depart(event.stand);if(event.type==='ferryDeparted')ferryGoing=true;if(event.type==='gateOpened')pendingGateCycles++}, update(dt:number,frame:WorldFrame){clock+=dt;if(previousPhase===null && frame.phase==='ending')ferry.position.x=100;if((frame.phase==='booth' && previousPhase!==null && previousPhase!=='booth')||(frame.phase==='promenade' && previousPhase==='ending')){ferryGoing=false;ferry.position.x=43;fleet.reset();pendingGateCycles=0;gateTime=0;}previousPhase=frame.phase;const atPier=frame.phase==='promenade'||frame.phase==='trace'||frame.phase==='crossing';inez.g.visible=atPier;disc.rotation.y+=dt;kit.g.position.set(frame.pose.x,frame.pose.y,frame.pose.z);kit.g.rotation.y=frame.pose.facing;const gait=Math.sin(clock*(frame.pose.speed>4?12:8))*Math.min(frame.pose.speed/4,.8);kit.left.rotation.x=gait;kit.right.rotation.x=-gait;kit.arms[0].rotation.x=-gait*.72;kit.arms[1].rotation.x=gait*.72;kit.body.position.y=(frame.pose.grounded?Math.abs(gait)*.035:0);for(let i=0;i<passengers.length;i++){const p=passengers[i];const count=i<8?frame.queueA:frame.queueB;const q=i%8;if(atPier){p.g.visible=i<6;p.g.position.set(33+(i%3)*.9,0,-25-Math.floor(i/3)*.9)}else{p.g.visible=frame.phase!=='ending'&&q<Math.min(8,count);p.g.position.set((i>=8?11:-20)+(q%2)*.75,0,-3+Math.floor(q/2)*.8)}p.g.rotation.y=Math.sin(clock*.7+i)*.1}fleet.update(dt);if(ferryGoing)ferry.position.x+=dt*1.8;if(gateTime<=0&&pendingGateCycles>0){pendingGateCycles--;gateTime=1.4}if(gateTime>0)gateTime=Math.max(0,gateTime-dt);const gateTarget=gateTime>.7?1.25:0;gate.rotation.z=THREE.MathUtils.lerp(gate.rotation.z,gateTarget,Math.min(1,dt*7));for(let i=0;i<tallyLamps.length;i++)tallyLamps[i].material=frame.admissions>i?tallyOn:tallyOff}}
+  let boardingTime = 0
+  return {
+    obstacles,
+    async loadPier() {
+      pier.visible = true
+      if (ferry.userData.detailLoaded) return
+      ferry.userData.detailLoaded = true
+      try {
+        const detail = await loader.loadAsync('/art/ferry.glb')
+        for (const child of ferry.children) {
+          if (child.name !== 'ferrySign' && child.name !== 'ferryDetail') child.visible = false
+        }
+        ferry.add(detail.scene)
+      } catch { /* The original silhouette remains playable. */ }
+    },
+    effect(event: WorldEffect) {
+      if (event.type === 'cabDeparted') fleet.depart(event.stand)
+      if (event.type === 'ferryDeparted') ferryGoing = true
+      if (event.type === 'gateOpened') pendingGateCycles++
+    },
+    update(dt: number, frame: WorldFrame) {
+      clock += dt
+      if (previousPhase === null && frame.phase === 'ending' && !frame.busy) {
+        ferry.position.x = 100
+        boardingTime = 1.8
+      }
+      if ((frame.phase === 'booth' && previousPhase !== null && previousPhase !== 'booth') ||
+          (frame.phase === 'promenade' && previousPhase === 'ending')) {
+        ferryGoing = false
+        ferry.position.x = 43
+        boardingTime = pendingGateCycles = gateTime = 0
+        fleet.reset()
+      }
+      previousPhase = frame.phase
+      const atPier = ['promenade','trace','crossing'].includes(frame.phase)
+      const aboard = frame.phase === 'ending'
+      inez.g.visible = atPier || (aboard && ferry.position.x < 85)
+      if (aboard) {
+        boardingTime = Math.min(1.8, boardingTime + dt)
+        const t = boardingTime / 1.8
+        inez.g.position.set(37.5 + 3*t + ferry.position.x - 43, .14 + 1.9*t, -28.8 - 8.6*t)
+        inez.g.rotation.y = Math.atan2(3,-8.6)
+        const step = t < 1 ? Math.sin(boardingTime*13)*.47 : 0
+        inez.left.rotation.x = step
+        inez.right.rotation.x = -step
+      } else {
+        inez.g.position.set(37.5,.14,-28.8)
+        inez.g.rotation.y = -.5
+      }
+      disc.rotation.y += dt
+      kit.g.position.set(frame.pose.x, frame.pose.y, frame.pose.z)
+      kit.g.rotation.y = frame.pose.facing
+      const gait = Math.sin(clock*(frame.pose.speed>4?12:8))*Math.min(frame.pose.speed/4,.8)
+      kit.left.rotation.x = gait
+      kit.right.rotation.x = -gait
+      kit.arms[0].rotation.x = -gait*.72
+      kit.arms[1].rotation.x = gait*.72
+      kit.body.position.y = frame.pose.grounded ? Math.abs(gait)*.035 : 0
+      passengers.forEach((p,i) => {
+        const count=i<8?frame.queueA:frame.queueB, slot=i%8
+        if(atPier) {
+          p.g.visible=i<6
+          p.g.position.set(33+(i%3)*.9,.11,-25-Math.floor(i/3)*.9)
+        } else {
+          p.g.visible=!aboard && slot<Math.min(8,count)
+          p.g.position.set((i>=8?11:-20)+(slot%2)*.75,0,-3+Math.floor(slot/2)*.8)
+        }
+        p.g.rotation.y = frame.reducedMotion ? 0 : Math.sin(clock*.7+i)*.1
+      })
+      fleet.update(dt)
+      if(ferryGoing && ferry.position.x<115) ferry.position.x += dt*1.8
+      if(gateTime<=0 && pendingGateCycles>0) {pendingGateCycles--;gateTime=1.4}
+      gateTime=Math.max(0,gateTime-dt)
+      gate.rotation.z=THREE.MathUtils.lerp(gate.rotation.z,gateTime>.7?1.25:0,Math.min(1,dt*7))
+      tallyLamps.forEach((lamp,i)=>{lamp.material=frame.admissions>i?tallyOn:tallyOff})
+    }
+  }
 }
-
-
-

@@ -11,7 +11,8 @@ export type Variant = 'control' | 'street_replay'
 export type Pose = Point & { y: number; facing: number; speed: number; grounded: boolean; interacting: boolean }
 export type InputAction = 'use' | 'pause' | 'jump'
 export type WorldEffect = { type: 'cabDeparted'; stand: 'A' | 'B' } | { type: 'gateOpened' | 'ferryDeparted' | 'duplicate' | 'scan' | 'dispatch' }
-export interface WorldFrame { phase: Phase; pose: Pose; queueA: number; queueB: number; admissions: number; reducedMotion: boolean }
+export interface WorldFrame { phase: Phase; busy?: boolean; pose: Pose; queueA: number; queueB: number; admissions: number; reducedMotion: boolean }
 export const SAVE_VERSION = 1
 export type Clock = () => number
 export const wallClock: Clock = () => Date.now()
+
