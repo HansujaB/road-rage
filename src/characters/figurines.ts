@@ -3,7 +3,7 @@ import {
   Matrix4, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, TubeGeometry, Vector3
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { sculptLuciaFace } from './lucia'
+import { sculptLuciaFace, sculptLuciaHair } from './lucia'
 
 type XYZ = [number, number, number]
 type Ring = [height: number, halfWidth: number, halfDepth: number, forward?: number]
@@ -183,7 +183,8 @@ export function makeFigure(kind:Cast,jacket='#e8e1cb',skin='#c99778'){
     }
     if (female) sculptLuciaFace(s,skin)
     else drawFace(s,kind,skin)
-    drawHair(s,kind)
+    if (female) sculptLuciaHair(s)
+    else drawHair(s,kind)
   }))
   for(const [i,side] of [-1,1].entries()){
     const leg=i===0?left:right
