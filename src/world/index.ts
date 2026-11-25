@@ -53,7 +53,6 @@ export async function createWorld(scene: THREE.Scene, onProgress?: (fraction: nu
   function building(x:number,z:number,w:number,h:number,color:THREE.Material,name:string){box(scene,x,h/2,z,w,h,7,color);solid(x,z,w,7,h);box(scene,x,h+.12,z,w+.4,.25,7.3,M.roof);for(let dx=-w/2+1.2;dx<w/2;dx+=2.4){box(scene,x+dx,2.3,z-3.53,1.45,2,.08,M.glass);box(scene,x+dx,5,z-3.53,1.45,1.4,.08,M.glass)}label(scene,name,x,3.85,z-3.57,w-.6,.65,'#5c5261','#fff4df',Math.PI)}
   building(13,29,13,8,M.cream,'LEONIDA CINEMA');box(scene,13,3.4,24.9,14,.25,2,M.coral);label(scene,'TONIGHT • LAST SHOW',13,3.05,23.86,10,.55,'#473b4b','#fff4df',Math.PI)
   building(28,29,11,7,mat('#cc9b87'),'SEA GLASS');building(-29,30,10,7,mat('#c08e80'),'BAIT & BLOOM');building(-40,30,10,8,mat('#d5b299'),'NIGHT MARKET')
-  for(let x=-40;x<=12;x+=11){const h=7+(Math.abs(x*7)%11);box(scene,x,h/2,-31,8,h,5,mat(x%2?'#8e7a84':'#a8898d'));box(scene,x,h+.35,-31,3,.7,3,M.roof);for(let j=-2;j<=2;j+=2)box(scene,x+j,h*.55,-28.45,1,h*.35,.06,M.glass)}
   // Interactive split box and its luminous beacon.
   const switchGroup=new THREE.Group();switchGroup.position.set(anchors.splitBox.x,0,anchors.splitBox.z);scene.add(switchGroup)
   box(switchGroup,0,1.05,0,1.45,2.1,.8,M.yellow);box(switchGroup,0,2.15,0,1.7,.14,1.05,M.dark);box(switchGroup,0,1.25,-.42,1.05,.55,.05,M.dark);box(switchGroup,-.3,1.27,-.46,.3,.1,.04,M.teal);box(switchGroup,.3,1.27,-.46,.3,.1,.04,M.coral);label(switchGroup,'SPLIT',0,1.8,.42,1.1,.28,'#493c38');solid(-5,8,1.45,.8,2.2)
