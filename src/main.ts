@@ -58,7 +58,7 @@ function sync() {
     player.setInspection(view.panel === null ? null :
       ['practice','routing','taxiReceipt'].includes(view.panel) ? 'splitBox' : 'scanner')
   }
-  const target = view.phase === 'ending' ? candidate :
+  const target = view.phase === 'ending' || view.phase === 'promenade' ? candidate :
     ['booth', 'practice', 'rush'].includes(view.phase) ? 'splitBox' : 'scanner'
   const state: GameScreen = {
     screen, progress, title: deviceMessage, sound: save.data.sound,
@@ -120,7 +120,7 @@ function command(action: UICommand) {
       if (!before.panel && equipment) story.act({type:'use', equipment})
     } else if (action.type !== 'resume' && action.type !== 'start') {
       story.act(action)
-      if (action.type === 'replayTaxi' || action.type === 'replayScanner') {
+      if ((action.type === 'replayTaxi' || action.type === 'replayScanner') && story.view().phase !== before.phase) {
         player.teleport(action.type === 'replayTaxi' ? anchors.spawn : {x:36,z:-19})
         pose = player.update(0)
         savePosition()
