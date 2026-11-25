@@ -1,4 +1,4 @@
-import { BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, Vector3 } from 'three'
+import { BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, Quaternion, Vector3 } from 'three'
 import type { Sculpt } from './figurines'
 
 type Pt = [number,number,number]
@@ -22,13 +22,16 @@ function ribbon(s:Sculpt, top:Pt[], bottom:Pt[], tint:string) {
   patch(s,pts,faces,tint)
 }
 
-export function sculptLuciaFace(s:Sculpt,skin:string){
-  // High cheekbones break inward below the cheek, ending in a rounded, narrow chin.
-  s.form([[1.075,.008,.020,.068],[1.09,.051,.076,.070],[1.116,.088,.105,.065],
+// Both sculptures use this cross-section profile so the hair follows the actual skull.
+const headProfile: [number, number, number, number][] =
+  [[1.075,.008,.020,.068],[1.09,.051,.076,.070],[1.116,.088,.105,.065],
     [1.157,.123,.130,.050],[1.194,.151,.147,.037],[1.235,.180,.158,.033],
     [1.277,.216,.178,.023],[1.314,.235,.186,.014],[1.352,.236,.193,.008],
     [1.397,.234,.201,.003],[1.461,.229,.209,-.002],[1.531,.210,.199,-.008],
-    [1.597,.162,.159,-.013],[1.638,.082,.085,-.012],[1.65,.004,.006]],skin,[0,0,0],44)
+    [1.597,.162,.159,-.013],[1.638,.082,.085,-.012],[1.65,.004,.006,0]]
+
+export function sculptLuciaFace(s:Sculpt,skin:string){
+  s.form(headProfile,skin,[0,0,0],44)
   const geo=s.parts.at(-1)!,color=geo.getAttribute('color'),pos=geo.getAttribute('position')
   const blush=new Color('#aa655d'),base=new Color(skin),paint=new Color()
   for(let i=0;i<pos.count;i++){
@@ -80,11 +83,14 @@ function lock(s:Sculpt, path:Pt[], width:number, depth:number, tint:string, thin
   const spline=new CatmullRomCurve3(path.map(p=>new Vector3(...p)))
   const pts:Pt[]=[],faces:number[]=[]
   const steps=20,sides=10
+  const previousTangent=spline.getTangent(0)
+  const axis=Math.abs(previousTangent.x)>.95 ? new Vector3(0,0,1) : new Vector3(1,0,0)
+  const wide=axis.clone().addScaledVector(previousTangent,-axis.dot(previousTangent)).normalize()
+  const turn=new Quaternion()
   for(let i=0;i<=steps;i++){
     const t=i/steps,center=spline.getPoint(t),tangent=spline.getTangent(t)
-    const wide=new Vector3(1,0,0).addScaledVector(tangent,-tangent.x)
-    if(wide.lengthSq()<.014) wide.set(0,0,1).addScaledVector(tangent,-tangent.z)
-    wide.normalize()
+    wide.applyQuaternion(turn.setFromUnitVectors(previousTangent,tangent))
+    previousTangent.copy(tangent)
     const across=new Vector3().crossVectors(tangent,wide).normalize()
     const radius=thinTip?Math.max(.027,Math.sin(Math.PI*(.13+.87*t))**.65):.88+.12*Math.sin(Math.PI*t)
     for(let j=0;j<sides;j++){
@@ -99,18 +105,32 @@ function lock(s:Sculpt, path:Pt[], width:number, depth:number, tint:string, thin
 
 export function sculptLuciaHair(s:Sculpt){
   const dark='#3b2727',mid='#53332e',warm='#71463a'
-  // Vary the hairline by azimuth. Forehead, temples and nape have different depths.
+  function scalp(angle:number,u:number):Pt {
+    const front=Math.cos(angle)
+    const hairline=1.365+.132*Math.max(front,0)**2-.132*Math.max(-front,0)+.01*Math.sin(2*angle)
+    const y=hairline+(1.65-hairline)*u
+    const upper=headProfile.findIndex(ring=>ring[0]>=y-1e-8)
+    const [y0,w0,d0,z0]=headProfile[upper-1], [y1,w1,d1,z1]=headProfile[upper]
+    const t=(y-y0)/(y1-y0)
+    const cover=.018+.005*Math.sin(Math.PI*u)
+    return [Math.sin(angle)*(w0+(w1-w0)*t+cover), y+.022*u*u,
+      z0+(z1-z0)*t+front*(d0+(d1-d0)*t+cover)]
+  }
   const vertices:Pt[]=[],tris:number[]=[]
-  const rings=10,sectors=48
+  const rings=32,sectors=64
   for(let i=0;i<=rings;i++) for(let j=0;j<sectors;j++){
-    const u=i/rings,a=j*2*Math.PI/sectors,front=Math.cos(a)
-    const hairline=1.378+.119*Math.max(front,0)**2-.037*Math.max(-front,0)+.011*Math.sin(a*2)
-    const span=Math.cos(u*Math.PI/2)
-    vertices.push([Math.sin(a)*.242*span-.015*u,
-      hairline+(1.685-hairline)*Math.sin(u*Math.PI/2),-.012+front*.217*span])
+    vertices.push(scalp(j*2*Math.PI/sectors,i/rings))
     if(i<rings){const p=i*sectors+j,q=i*sectors+(j+1)%sectors;tris.push(p,q,p+sectors,q,q+sectors,p+sectors)}
   }
+  const crown=vertices.push([0,1.677,0])-1
+  for(let j=0;j<sectors;j++)tris.push(rings*sectors+j,rings*sectors+(j+1)%sectors,crown)
   patch(s,vertices,tris,dark)
+  // Shallow swept sections carry the rear hair up from the nape to the tie.
+  for(let i=0;i<9;i++){
+    const angle=1.64+i*.37
+    const sweep=[.04,.22,.44,.64,.78,.87].map(u=>scalp(angle+(3.57-angle)*u*.75,u))
+    lock(s,sweep,.006,.004,i%3===0?'#5c3b32':'#4a302b')
+  }
   // A side part sweeps across the forehead and back above the ear.
   for(let i=0;i<3;i++){
     const n=i*.012
