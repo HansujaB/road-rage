@@ -163,13 +163,15 @@ async function boot() {
   progress = 100
   sync()
   let last = performance.now()
+  document.addEventListener('visibilitychange', () => { last = performance.now() })
   let lastHUD = 0
   let lastSave = last
   renderer.setAnimationLoop(time => {
-    const dt = Math.min(0.08, Math.max(0, (time - last) / 1000))
+    const elapsed = Math.max(0, (time - last) / 1000)
+    const dt = Math.min(0.08, elapsed)
     last = time
     if (document.hidden) return
-    if (screen === 'playing') story.update(dt)
+    if (screen === 'playing') story.update(elapsed)
     pose = player.update(screen === 'pause' ? 0 : dt)
     candidate = player.candidate()
     const view = story.view()
