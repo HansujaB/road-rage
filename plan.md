@@ -1,5 +1,19 @@
 # Last Exit FM — Game design and production plan
 
+## Current mission revision · Learn by doing
+
+This revision supersedes the timed D06 and D07 tutorials and the fixed player assignment in D01. Keep the two distinct problems, the district, recoverable failures, and the four-wave dispatch simulation.
+
+| Stop | What the player physically does | What the game makes visible | Transfer to a real system |
+|---|---|---|---|
+| Radio booth | Choose Lucia or Jason. Walk to the marked switchbox using its direction and distance. | The selected character moves; the partner accompanies the instruments to the ferry. | Establish the trip before introducing technical vocabulary. |
+| Cab stands · guided practice | Dispatch six riders toward five seats at A. See the single stranded rider. Move one rider to B and run the example again. | Show arrivals, seats and the count left behind together. Each step waits for input. | Each stand is a server with a finite processing rate. A waiting rider is a queued request. |
+| Cab stands · fresh rush | Route twelve new riders per wave across A and B. A already has four waiting. Try a split, watch the queues, and recover from a poor split. | Show why matching five arrivals to five seats leaves four still waiting; a spare seat lets the old queue drain. | The player can explain how a load balancer uses spare capacity on another server. |
+| Pier · missing reply | Follow one boarding request to the gate. Check the book when the reply disappears. Compare two opens for one passenger, then choose a stable wristband number and file its receipt. | Distinguish sends, admissions and the reply. A retry returns the same receipt. | The wristband is an idempotency key. The stored result prevents repeated work. |
+| Pier · missing request | Check the book for a second band. This time it is empty. Resend and watch the first admission occur. | Two different losses produce the same dark scanner light. The book establishes which work already happened. | A client can retry the same operation safely after an uncertain outcome. |
+
+Acceptance requires input-driven lessons, a clear next action, a causal explanation after mistakes, a successful transfer case, both playable characters, and continuation of saved shifts. Verify keyboard and touch journeys. Continue deferring Flagsmith.
+
 **Build target:** A single-player, third-person **3D browser game** about keeping a coastal city's last ferry running. Walk, run, jump, orbit the camera and operate equipment in a continuous district. Ship **two distinct story missions**. The first teaches load balancing. The second teaches safe retries. Flagsmith tests whether watching a dispatch replay helps players handle a new rush. Target a complete playable build Thursday night, November 26, with Friday morning, November 27 (IST) as the public-release fallback.
 
 **This file is the source of truth.** The project lead owns it. Before changing a route, control, story beat, visual treatment, simulation rule or event, find its decision ID below. Update that section, its acceptance test and the decision log together. If an implementation detail is unspecified, the owning agent proposes a default to the lead. A demo build, screenshot or analytics screenshot is evidence of execution. This document is the specification.
