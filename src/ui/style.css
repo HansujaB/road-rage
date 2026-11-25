@@ -4,3 +4,4 @@
 .player-credit{font-size:12px;color:#e8d9c3;margin:-14px 0 20px}
 @media(min-width:801px) and (min-height:601px){.play-hud:has(.equipment) .radio-caption{bottom:calc(35vh + 12px)}}.play-hud:has(.equipment.collapsed) .radio-caption{bottom:88px}@media(max-width:800px),(max-height:600px){.play-hud:has(.equipment.collapsed) .radio-caption{bottom:78px}}
 @media(min-width:801px) and (min-height:601px){.sheet-body{align-items:safe center}}
+.split-control input,.check{min-height:44px}
