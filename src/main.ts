@@ -1,5 +1,5 @@
 import { PCFSoftShadowMap, PerspectiveCamera, Scene, WebGLRenderer } from 'three'
-import { anchors, type Equipment } from './contracts'
+import { anchors, castNames, type Equipment } from './contracts'
 import { idlePlayer } from './fixtures'
 import type { GameScreen, UICommand } from './game-view'
 import { createPlayer } from './player'
@@ -65,7 +65,7 @@ function sync() {
   const state: GameScreen = {
     screen, progress, title: deviceMessage, sound: save.data.sound,
     reducedMotion: save.data.reducedMotion, candidate: enabled && target === candidate ? candidate : null,
-    touch, resumed, story: view
+    touch, resumed, lead: save.data.lead, story: view
   }
   const signature = JSON.stringify(state)
   if (signature !== previousView) {
@@ -83,7 +83,11 @@ function savePosition() {
 }
 
 function command(action: UICommand) {
-  if (action.type === 'sound' || action.type === 'motion') {
+  if (action.type === 'selectLead') {
+    if (screen !== 'start') return
+    save.data.lead = action.lead
+    save.write()
+  } else if (action.type === 'sound' || action.type === 'motion') {
     if (action.type === 'sound') {
       save.data.sound = !save.data.sound
       audio.setEnabled(save.data.sound)
@@ -94,6 +98,8 @@ function command(action: UICommand) {
     }
     save.write()
   } else if (action.type === 'start' && screen === 'start') {
+    world.assignLead(save.data.lead)
+    canvas.setAttribute('aria-label', 'Vice City waterfront — playing as ' + castNames[save.data.lead])
     titleScene.close()
     audio.unlock()
     screen = 'playing'
@@ -182,7 +188,7 @@ async function boot() {
     candidate = player.candidate()
     const view = story.view()
     world.update(screen === 'pause' ? 0 : dt, { ...view, pose: {...pose, interacting: Boolean(view.panel)}, reducedMotion: save.data.reducedMotion })
-    if (screen === 'start') titleScene.frame(camera)
+    if (screen === 'start') titleScene.frame(camera,save.data.lead)
     renderer.render(scene, camera)
     if (time - lastHUD > 90) { sync(); lastHUD = time }
     if (time - lastSave > 4000) { savePosition(); lastSave = time }

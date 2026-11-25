@@ -1,4 +1,4 @@
-import type { Equipment, Phase, WorldEffect } from './contracts'
+import type { Equipment, Lead, Phase, WorldEffect } from './contracts'
 
 export type Panel = 'practice' | 'routing' | 'taxiReceipt' | 'trace' | 'scanner' | 'receipts' | null
 export type StoryCommand =
@@ -34,6 +34,7 @@ export interface StoryHooks {
   save(snapshot: unknown): void
 }
 export interface GameScreen {
+  lead: Lead
   screen: 'loading' | 'start' | 'playing' | 'pause' | 'unsupported'
   progress: number
   title: string
@@ -45,4 +46,4 @@ export interface GameScreen {
   story: StoryView
 }
 type ScreenAction = 'start' | 'pause' | 'resume' | 'sound' | 'motion' | 'jump' | 'interact'
-export type UICommand = StoryCommand | { [K in ScreenAction]: { type: K } }[ScreenAction]
+export type UICommand = StoryCommand | { type: 'selectLead'; lead: Lead } | { [K in ScreenAction]: { type: K } }[ScreenAction]

@@ -4,6 +4,8 @@ export const anchors = {
   scanner: { x: 36, z: -22 }, gangway: { x: 42, z: -30 }
 } as const
 export type Point = { x: number; z: number }
+export type Lead = 'lucia' | 'jason'
+export const castNames = { lucia: 'Lucia Caminos', jason: 'Jason Duval' } as const
 export type Obstacle = Point & { width: number; depth: number; height: number; bottom?: number; rotation?: { x?:number; y?:number; z?:number } }
 export type Equipment = 'splitBox' | 'scanner'
 export type Phase = 'booth' | 'practice' | 'rush' | 'promenade' | 'trace' | 'crossing' | 'ending'

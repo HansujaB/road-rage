@@ -1,5 +1,6 @@
 import { createCabFleet } from '../vehicles/dispatch'
 import { mergeStatic } from './mergeStatic'
+import { type Lead } from '../contracts'
 import { makeFigure } from '../characters/figurines'
 import * as THREE from 'three'
 import { addHarborSkyline } from './harbor'
@@ -86,14 +87,25 @@ export async function createWorld(scene: THREE.Scene, onProgress?: (fraction: nu
   function person(jacket: THREE.MeshStandardMaterial, _pants: THREE.Material, skin: THREE.MeshStandardMaterial, hero = false) {
     return makeFigure(hero ? 'jason' : 'rider', '#' + jacket.color.getHexString(), '#' + skin.color.getHexString())
   }
-  const kit=person(M.cream,M.dark,mat('#d89972'),true);scene.add(kit.g);kit.g.name='Jason Duval'
+  const jason = person(M.cream,M.dark,mat('#d89972'),true)
+  jason.g.name='Jason Duval'
   const passengers: ReturnType<typeof person>[]=[];const colors=['#cf7869','#d7b68a','#637b82','#b5888c','#79957f','#dfb16f'];for(let i=0;i<16;i++){const p=person(mat(colors[i%6]),M.dark,mat(i%2?'#e3ae85':'#986f5c'));const standIndex=Math.floor(i/8), q=i%8;p.g.position.set((standIndex?11:-20)+(q%2)*.75,0,-3+Math.floor(q/2)*.8);scene.add(p.g);passengers.push(p)}
-  const inez=makeFigure('lucia','#cc496c','#bf896a');inez.g.position.set(34,0,-27);box(inez.g,.5,.55,0,.25,1.05,.55,M.roof);scene.add(inez.g)
+  const lucia = makeFigure('lucia','#cc496c','#bf896a')
+  lucia.g.name = 'Lucia Caminos'
+  scene.add(jason.g,lucia.g)
+  let runner = lucia, passenger = jason
+  const instrumentCase = box(passenger.g,.5,.55,0,.25,1.05,.55,M.roof)
   const fleet=createCabFleet(scene,taxiAsset);let clock=0, ferryGoing=false, gateTime=0, pendingGateCycles=0, previousPhase: WorldFrame['phase'] | null=null
   onProgress?.(1)
   let boardingTime = 0
   return {
     obstacles,
+    assignLead(lead: Lead) {
+      runner = lead === 'lucia' ? lucia : jason
+      passenger = lead === 'lucia' ? jason : lucia
+      passenger.g.add(instrumentCase)
+      runner.g.visible = true
+    },
     async loadPier() {
       pier.visible = true
       if (ferry.userData.detailLoaded) return
@@ -127,28 +139,28 @@ export async function createWorld(scene: THREE.Scene, onProgress?: (fraction: nu
       previousPhase = frame.phase
       const atPier = ['promenade','trace','crossing'].includes(frame.phase)
       const aboard = frame.phase === 'ending'
-      inez.g.visible = atPier || (aboard && ferry.position.x < 85)
+      passenger.g.visible = atPier || (aboard && ferry.position.x < 85)
       if (aboard) {
         boardingTime = Math.min(1.8, boardingTime + dt)
         const t = boardingTime / 1.8
-        inez.g.position.set(37.5 + 3*t + ferry.position.x - 43, .14 + 1.9*t, -28.8 - 8.6*t)
-        inez.g.rotation.y = Math.atan2(3,-8.6)
+        passenger.g.position.set(37.5 + 3*t + ferry.position.x - 43, .14 + 1.9*t, -28.8 - 8.6*t)
+        passenger.g.rotation.y = Math.atan2(3,-8.6)
         const step = t < 1 ? Math.sin(boardingTime*13)*.47 : 0
-        inez.left.rotation.x = step
-        inez.right.rotation.x = -step
+        passenger.left.rotation.x = step
+        passenger.right.rotation.x = -step
       } else {
-        inez.g.position.set(37.5,.14,-28.8)
-        inez.g.rotation.y = -.5
+        passenger.g.position.set(37.5,.14,-28.8)
+        passenger.g.rotation.y = -.5
       }
       disc.rotation.y += dt
-      kit.g.position.set(frame.pose.x, frame.pose.y, frame.pose.z)
-      kit.g.rotation.y = frame.pose.facing
+      runner.g.position.set(frame.pose.x, frame.pose.y, frame.pose.z)
+      runner.g.rotation.y = frame.pose.facing
       const gait = Math.sin(clock*(frame.pose.speed>4?12:8))*Math.min(frame.pose.speed/4,.8)
-      kit.left.rotation.x = gait
-      kit.right.rotation.x = -gait
-      kit.arms[0].rotation.x = -gait*.72
-      kit.arms[1].rotation.x = gait*.72
-      kit.body.position.y = frame.pose.grounded ? Math.abs(gait)*.035 : 0
+      runner.left.rotation.x = gait
+      runner.right.rotation.x = -gait
+      runner.arms[0].rotation.x = -gait*.72
+      runner.arms[1].rotation.x = gait*.72
+      runner.body.position.y = frame.pose.grounded ? Math.abs(gait)*.035 : 0
       passengers.forEach((p,i) => {
         const count=i<8?frame.queueA:frame.queueB, slot=i%8
         if(atPier) {

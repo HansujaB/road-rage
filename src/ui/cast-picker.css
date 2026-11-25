@@ -1,0 +1,30 @@
+.cast-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+.cast-picker legend {
+  margin-bottom: 5px;
+  padding: 0;
+  color: #fff1d9;
+  font: 14px 'Atkinson Hyperlegible Next', sans-serif;
+}
+.cast-picker label {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 13px;
+  cursor: pointer;
+  background: #1e3642;
+  border: 1px solid #84928c;
+}
+.cast-picker label:has(:checked) { color: #1d323d; background: #f8e5bd; border-color: #f8e5bd; }
+.cast-picker input { margin: 0; accent-color: #bf594a; }
+.cast-picker label:focus-within { outline: 3px solid #ffd264; outline-offset: 2px; }
+@media (max-height: 480px) {
+  .cast-picker { margin-bottom: 8px; }
+}

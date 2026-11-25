@@ -1,5 +1,6 @@
 import { Group, PerspectiveCamera, PointLight, Scene } from 'three'
 import { makeFigure } from '../characters/figurines'
+import type { Lead } from '../contracts'
 
 /** A street-level two-shot on the same waterfront used for the shift. */
 export function makeTitleScene(scene: Scene) {
@@ -23,12 +24,14 @@ export function makeTitleScene(scene: Scene) {
   cast.add(fill, rim)
   scene.add(cast)
   return {
-    frame(camera: PerspectiveCamera) {
+    frame(camera: PerspectiveCamera, selected: Lead) {
       const portrait = camera.aspect < .85
       const distance = portrait ? 4.4 : 2.85
       const offset = portrait ? .58 : camera.aspect * .63
-      jason.g.position.set(18.5 + offset,0,-12.1)
-      lucia.g.position.set(19.23 + offset,0,-12.28)
+      const lead = selected === 'lucia' ? lucia : jason
+      const partner = selected === 'lucia' ? jason : lucia
+      lead.g.position.set(18.5 + offset,0,-11.98)
+      partner.g.position.set(19.23 + offset,0,-12.52)
       camera.position.set(18.5,1.18,-12.1 + distance)
       camera.lookAt(18.5,portrait ? .94 : 1.03,-12.1)
       camera.updateMatrixWorld()
