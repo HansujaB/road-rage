@@ -8,6 +8,7 @@ import { createStory } from './story'
 import { createAudio } from './story/audio'
 import { createUI } from './ui'
 import { createWorld } from './world'
+import { makeTitleScene } from './world/title-scene'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#district')!
 const hud = document.querySelector<HTMLElement>('#hud')!
@@ -18,6 +19,7 @@ const camera = new PerspectiveCamera(58, 1, 0.08, 260)
 let world: Awaited<ReturnType<typeof createWorld>>
 let player: Awaited<ReturnType<typeof createPlayer>>
 let renderer: WebGLRenderer
+let titleScene: ReturnType<typeof makeTitleScene>
 let screen: GameScreen['screen'] = 'loading'
 let progress = 0
 let deviceMessage = ''
@@ -92,6 +94,7 @@ function command(action: UICommand) {
     }
     save.write()
   } else if (action.type === 'start' && screen === 'start') {
+    titleScene.close()
     audio.unlock()
     screen = 'playing'
     lastCaption = ''
@@ -161,6 +164,7 @@ async function boot() {
   player.setReducedMotion(save.data.reducedMotion)
   if (save.data.position) player.teleport(save.data.position)
   pose = player.update(0)
+  titleScene = makeTitleScene(scene)
   screen = 'start'
   progress = 100
   sync()
@@ -178,10 +182,7 @@ async function boot() {
     candidate = player.candidate()
     const view = story.view()
     world.update(screen === 'pause' ? 0 : dt, { ...view, pose: {...pose, interacting: Boolean(view.panel)}, reducedMotion: save.data.reducedMotion })
-    if (screen === 'start') {
-      camera.position.set(9, 4.8, 9)
-      camera.lookAt(-9, 3.0, 30)
-    }
+    if (screen === 'start') titleScene.frame(camera)
     renderer.render(scene, camera)
     if (time - lastHUD > 90) { sync(); lastHUD = time }
     if (time - lastSave > 4000) { savePosition(); lastSave = time }
