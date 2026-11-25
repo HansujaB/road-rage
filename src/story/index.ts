@@ -2,15 +2,28 @@ import type { Equipment, Phase, WorldEffect } from '../contracts'
 import { backedUpStand } from '../fixtures'
 import type { Panel, StoryCommand, StoryHooks, StoryView } from '../game-view'
 import {
-  boardingBands, dispatchRush, faultyTrace, newCrossing, practiceRun, restoreCrossing, stepCrossing,
+  boardingBands, dispatchRush, faultyTrace, newCrossing, practiceSteps, restoreCrossing, stepCrossing,
   type CrossingState, type ScannerSettings, type TaxiRun, type TicketAttempt
 } from '../sim'
 
-const openingCall = 'Six cabs at the arch and nobody getting in. Jason, check the switch by the cinema.'
-const pierCall = 'Jason, Lucia scanned once. Why did the gate count two?'
+const openingCall = 'The curb by the cinema is full. Check the amber switchbox and see where the riders are going.'
+const pierCall = 'Your partner scanned one wristband. Why did the gate count two?'
 const traceCall = 'The lamp went out after I sent it. Can you tell whether the gate heard me?'
 const signOff = 'Two tickets. Two passengers. We’re clear.'
-const practice = practiceRun()
+const practice = practiceSteps()
+const practiceObjectives = [
+  'Dispatch the six riders at stand A.', 'Move the stranded rider to stand B.',
+  'Dispatch the rider from stand B.', 'Open the fresh rush at the switchbox.'
+]
+const practiceFeedback = [
+  'Six riders are at A. The cab has five seats. Dispatch it to see who boards.',
+  'Five riders boarded and one is still waiting. Stand B has spare seats. Move the waiting rider there.',
+  'The waiting rider is now at B. Dispatch its cab to use a spare seat.',
+  'All six riders boarded. A cab stand works like a server with a fixed processing rate. A waiting rider is a queued request.'
+]
+const initialRushSplit = 6
+const lastPracticeTick = practice.length - 1
+const storyRevision = 2
 const fault = faultyTrace()
 const [original, duplicate] = fault.attempts
 const faultLines = [
@@ -31,6 +44,7 @@ interface TaxiResult {
 }
 
 interface Checkpoint {
+  revision: typeof storyRevision
   phase: Phase
   practiceTick: number
   splitA: number
@@ -45,7 +59,7 @@ interface Checkpoint {
 
 function freshShift(): Checkpoint {
   return {
-    phase: 'booth', practiceTick: 0, splitA: practice.splitA, rushTick: null,
+    revision: storyRevision, phase: 'booth', practiceTick: 0, splitA: initialRushSplit, rushTick: null,
     firstSplit: null, taxiResult: null, traceTick: 0, crossing: newCrossing(defaultSettings),
     taxiReplay: false, departurePending: false
   }
@@ -61,9 +75,11 @@ function validSplit(value: unknown): value is number {
 
 function restore(value: unknown): Checkpoint | null {
   if (!value || typeof value !== 'object') return null
-  const saved = value as Checkpoint
+  const saved = value as Omit<Checkpoint, 'revision'> & { revision?: unknown }
+  const legacy = saved.revision === undefined
+  if (!legacy && saved.revision !== storyRevision) return null
   if (!['booth', 'practice', 'rush', 'promenade', 'trace', 'crossing', 'ending'].includes(saved.phase) ||
-      !wholeBetween(saved.practiceTick, finalTick) || !validSplit(saved.splitA) ||
+      !wholeBetween(saved.practiceTick, legacy ? finalTick : lastPracticeTick) || !validSplit(saved.splitA) ||
       (saved.rushTick !== null && !wholeBetween(saved.rushTick, finalTick)) ||
       (saved.firstSplit !== null && !validSplit(saved.firstSplit)) ||
       !wholeBetween(saved.traceTick, finalTick) || typeof saved.taxiReplay !== 'boolean' ||
@@ -72,7 +88,8 @@ function restore(value: unknown): Checkpoint | null {
   const crossing = restoreCrossing(saved.crossing)
   if (!crossing) return null
   const { phase, taxiResult, taxiReplay, departurePending } = saved
-  if (phase !== 'booth' && phase !== 'practice' && saved.practiceTick !== finalTick) return null
+  const practiceTick = legacy ? [0, 1, 1, 2, lastPracticeTick][saved.practiceTick] : saved.practiceTick
+  if (phase !== 'booth' && phase !== 'practice' && practiceTick !== lastPracticeTick) return null
   if (taxiResult !== null && (!taxiResult || !validSplit(taxiResult.splitA) ||
       !validSplit(taxiResult.firstSplit) || !dispatchRush(taxiResult.splitA).cleared)) return null
   if (['promenade', 'trace', 'crossing', 'ending'].includes(phase) && !taxiResult) return null
@@ -85,7 +102,7 @@ function restore(value: unknown): Checkpoint | null {
   if (departurePending && phase !== 'ending') return null
 
   return {
-    phase, practiceTick: saved.practiceTick, splitA: saved.splitA, rushTick: saved.rushTick,
+    revision: storyRevision, phase, practiceTick, splitA: saved.splitA, rushTick: saved.rushTick,
     firstSplit: saved.firstSplit, taxiResult, traceTick: saved.traceTick, crossing, taxiReplay, departurePending
   }
 }
@@ -103,7 +120,7 @@ function taxiReceipt(result: TaxiResult | null) {
     `First split                ${splitLabel(result.firstSplit)}`,
     `Clearing split             ${splitLabel(result.splitA)}`,
     'Waiting after four waves   A 0 · B 0',
-    'Load balancing sends riders where there are seats and leaves room for a backed-up stand to catch up.'
+    'Load balancing routes requests to servers with spare capacity so a backed-up queue can drain.'
   ].join('\n')
 }
 
@@ -137,14 +154,14 @@ function rushFeedback(run: TaxiRun | null, tick: number | null, firstSplit: numb
   if (tick < finalTick) return 'Watch the queues as each wave arrives and boards.'
   const last = run.ticks[finalTick - 1]
   if (last.queueB) return `B still has ${last.queueB} waiting. It received ${run.splitB} riders per minute and could board ${run.capacityB}.`
-  if (run.splitA === run.capacityA) return `A still has ${last.queueA} waiting. It boarded as many riders as it received each minute.`
+  if (run.splitA === run.capacityA) return `A still has ${last.queueA} riders waiting. It boarded as many riders as it received each minute, leaving no spare seat to reduce the queue.`
   return `A still has ${last.queueA} waiting. It received ${run.splitA} riders per minute and could board ${run.capacityA}.`
 }
 
 function crossingFeedback(crossing: CrossingState) {
   if (crossing.phase === 'missing') return 'The confirmation light went dark. Wait, inspect the ledger, or resend.'
   if (crossing.phase === 'failed') return 'The retry opened the gate a second time for one band. Inspect the entries or reset the test.'
-  if (crossing.phase === 'complete') return 'Both bands are confirmed. Lucia is carrying the instruments aboard.'
+  if (crossing.phase === 'complete') return 'Both bands are confirmed. Your partner is carrying the instruments aboard.'
   if (crossing.bandIndex === 1) return 'The ledger returned the filed receipt. The gate stayed closed. The next band is ready.'
   return 'Choose the number to stamp on each request and whether to file a receipt at admission.'
 }
@@ -193,7 +210,6 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
 
   function busy() {
     switch (state.phase) {
-      case 'practice': return state.practiceTick < finalTick
       case 'rush': return state.rushTick !== null && state.rushTick < finalTick
       case 'trace': return state.traceTick < finalTick
       case 'ending': return state.departurePending
@@ -204,7 +220,7 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
   function objective() {
     switch (state.phase) {
       case 'booth': return 'Find the amber split box by the cinema.'
-      case 'practice': return 'Review the sample shift at the split box.'
+      case 'practice': return practiceObjectives[state.practiceTick]
       case 'rush': return 'Clear both taxi queues at the split box.'
       case 'promenade': return 'Follow the promenade to the pier scanner.'
       case 'trace': return 'Find out why one wristband opened the gate twice.'
@@ -217,21 +233,21 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
     if (feedback !== null) return feedback
     switch (state.phase) {
       case 'booth': return ''
-      case 'practice': return busy() ? 'Follow four sample waves through both stands.' : 'Both lines cleared. The next rush has different cab capacities.'
+      case 'practice': return practiceFeedback[state.practiceTick]
       case 'rush': return rushFeedback(run, state.rushTick, state.firstSplit)
-      case 'promenade': return 'Both taxi queues cleared. Lucia has reached the pier.'
+      case 'promenade': return 'Both taxi queues cleared. Your partner has reached the pier.'
       case 'trace': return busy() ? 'Follow the request from scanner to ledger to gate.' : 'Two transmission numbers let the same wristband open the gate twice.'
       case 'crossing': return crossingFeedback(state.crossing)
-      case 'ending': return state.departurePending ? crossingFeedback(state.crossing) : 'Lucia and the instruments are on their way home.'
+      case 'ending': return state.departurePending ? crossingFeedback(state.crossing) : 'Your partner and the instruments are on their way home.'
     }
   }
 
   function view(): StoryView {
     const { phase, practiceTick, splitA, rushTick, traceTick, crossing, taxiResult } = state
-    const taxi = phase === 'practice' ? practice : phase === 'rush' ? run : null
     const tick = phase === 'practice' ? practiceTick : phase === 'rush' ? rushTick ?? 0 : phase === 'trace' ? traceTick : 0
-    const queue = taxi?.ticks[tick - 1] ?? taxi?.initial ??
-      (phase === 'rush' ? backedUpStand : phase === 'booth' ? practice.initial : { queueA: 0, queueB: 0 })
+    const lesson = practice[practiceTick]
+    const queue = phase === 'practice' ? lesson : phase === 'booth' ? practice[0] :
+      phase === 'rush' ? run?.ticks[tick - 1] ?? backedUpStand : { queueA: 0, queueB: 0 }
     const admissions = phase === 'promenade' ? fault.admissions : phase === 'trace' ?
       (traceTick === finalTick ? fault.admissions : Number(traceTick >= 2)) : crossing.admissions
     const trace = phase === 'crossing' || phase === 'ending'
@@ -241,6 +257,8 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
       phase, panel, objective: objective(), caption, feedback: sceneFeedback(),
       queueA: queue.queueA, queueB: queue.queueB, splitA, tick, busy: busy(),
       canRewind: phase === 'rush' && rushTick === finalTick && run?.cleared === false,
+      practice: { arrivalsA: lesson.arrivalsA, arrivalsB: lesson.arrivalsB, seatsA: lesson.seatsA,
+        seatsB: lesson.seatsB, boardedA: lesson.boardedA, boardedB: lesson.boardedB },
       stamp: crossing.settings.stamp, fileReceipt: crossing.settings.fileReceipt,
       admissions, band: boardingBands[crossing.bandIndex], trace, crossing: crossing.phase,
       taxiReceipt: taxiReceipt(taxiResult), scannerReceipt: scannerReceipt(crossing)
@@ -253,7 +271,7 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
       case 'booth':
         if (equipment !== 'splitBox') return
         enter('practice', 'practice')
-        persist(practice.effects)
+        persist()
         return
       case 'practice':
         if (equipment === 'splitBox') panel = 'practice'
@@ -284,6 +302,7 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
   function continueFromPanel() {
     if (busy()) return
     if (panel === 'practice') {
+      if (state.practiceTick !== lastPracticeTick) return
       enter('rush', 'routing')
       persist()
     } else if (panel === 'trace') {
@@ -324,7 +343,7 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
     switch (state.phase) {
       case 'rush':
         rewind()
-        state.splitA = practice.splitA
+        state.splitA = initialRushSplit
         break
       case 'promenade':
       case 'trace':
@@ -354,7 +373,7 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
       enter('rush', null)
       rewind()
       state.taxiReplay = fromEnding
-      state.splitA = practice.splitA
+      state.splitA = initialRushSplit
       state.firstSplit = null
       say(openingCall)
     } else {
@@ -383,11 +402,21 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
         }
         return
       case 'dispatch':
+        if (panel === 'practice' && (state.practiceTick === 0 || state.practiceTick === 2)) {
+          state.practiceTick++
+          persist([{ type: 'dispatch' }, ...practice[state.practiceTick].effects])
+        }
         if (panel === 'routing' && state.rushTick === null) {
           run = dispatchRush(state.splitA)
           state.rushTick = 0
           state.firstSplit ??= state.splitA
           persist(run.effects)
+        }
+        return
+      case 'moveRider':
+        if (panel === 'practice' && state.practiceTick === 1) {
+          state.practiceTick++
+          persist(practice[state.practiceTick].effects)
         }
         return
       case 'rewind':
@@ -434,10 +463,6 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
 
   function advance() {
     switch (state.phase) {
-      case 'practice':
-        state.practiceTick++
-        persist(practice.ticks[state.practiceTick - 1].effects)
-        return
       case 'rush':
         if (!run || state.rushTick === null) return
         state.rushTick++

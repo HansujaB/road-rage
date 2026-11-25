@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { backedUpStand, missingAcknowledgment } from '../fixtures'
 import {
-  admit, boardingBands, dispatchRush, faultyTrace, newCrossing, practiceRun,
+  admit, boardingBands, dispatchRush, faultyTrace, newCrossing, practiceSteps,
   restoreCrossing, stepCrossing, type CrossingAction, type CrossingState,
   type ScannerSettings, type TaxiRun
 } from './index'
@@ -10,14 +10,16 @@ function queues(run: TaxiRun) {
   return run.ticks.map(tick => [tick.queueA, tick.queueB])
 }
 
-describe('four-minute dispatch', () => {
-  it('plays the same practice shift every time', () => {
-    const run = practiceRun()
-    expect(run.initial).toEqual({ queueA: 8, queueB: 0 })
-    expect([run.splitA, run.splitB, run.capacityA, run.capacityB]).toEqual([6, 6, 8, 8])
-    expect(queues(run)).toEqual([[6, 0], [4, 0], [2, 0], [0, 0]])
-    expect(run.cleared).toBe(true)
-    expect(practiceRun()).toEqual(run)
+describe('taxi dispatch', () => {
+  it('moves the only stranded practice rider to spare seats without adding a rider', () => {
+    const stages = practiceSteps()
+    expect(stages.map(({ queueA, queueB }) => [queueA, queueB])).toEqual([[6, 0], [1, 0], [0, 1], [0, 0]])
+    expect(stages.map(({ arrivalsA, arrivalsB, seatsA }) => [arrivalsA, arrivalsB, seatsA]))
+      .toEqual([[6, 0, 5], [6, 0, 5], [0, 1, 5], [0, 1, 5]])
+    expect(stages.map(({ boardedA, boardedB }) => [boardedA, boardedB])).toEqual([[0, 0], [5, 0], [0, 0], [0, 1]])
+    expect(stages.flatMap(stage => stage.effects)).toEqual([
+      { type: 'cabDeparted', stand: 'A' }, { type: 'riderMoved' }, { type: 'cabDeparted', stand: 'B' }
+    ])
   })
 
   it.each([

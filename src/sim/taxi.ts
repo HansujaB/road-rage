@@ -20,6 +20,15 @@ export interface TaxiRun {
   effects: WorldEffect[]
 }
 
+function board(queues: Queues, capacityA: number, capacityB: number): TaxiTick {
+  const boardedA = Math.min(capacityA, queues.queueA)
+  const boardedB = Math.min(capacityB, queues.queueB)
+  const effects: WorldEffect[] = []
+  if (boardedA > 0) effects.push({ type: 'cabDeparted', stand: 'A' })
+  if (boardedB > 0) effects.push({ type: 'cabDeparted', stand: 'B' })
+  return { queueA: queues.queueA - boardedA, queueB: queues.queueB - boardedB, boardedA, boardedB, effects }
+}
+
 function dispatch(scenario: typeof backedUpStand, splitA: number): TaxiRun {
   const { queueA, queueB, arrivals, capacityA, capacityB } = scenario
   if (!Number.isInteger(splitA) || splitA < 0 || splitA > arrivals) {
@@ -30,15 +39,9 @@ function dispatch(scenario: typeof backedUpStand, splitA: number): TaxiRun {
   let queues = initial
   const ticks: TaxiTick[] = []
   for (let minute = 0; minute < 4; minute++) {
-    const waitingA = queues.queueA + splitA
-    const waitingB = queues.queueB + splitB
-    const boardedA = Math.min(capacityA, waitingA)
-    const boardedB = Math.min(capacityB, waitingB)
-    queues = { queueA: waitingA - boardedA, queueB: waitingB - boardedB }
-    const effects: WorldEffect[] = []
-    if (boardedA > 0) effects.push({ type: 'cabDeparted', stand: 'A' })
-    if (boardedB > 0) effects.push({ type: 'cabDeparted', stand: 'B' })
-    ticks.push({ ...queues, boardedA, boardedB, effects })
+    const tick = board({ queueA: queues.queueA + splitA, queueB: queues.queueB + splitB }, capacityA, capacityB)
+    queues = tick
+    ticks.push(tick)
   }
   return {
     initial, splitA, splitB, capacityA, capacityB, ticks,
@@ -47,8 +50,16 @@ function dispatch(scenario: typeof backedUpStand, splitA: number): TaxiRun {
   }
 }
 
-export function practiceRun(): TaxiRun {
-  return dispatch({ queueA: 8, queueB: 0, arrivals: 12, capacityA: 8, capacityB: 8 }, 6)
+export function practiceSteps() {
+  const seatsA = backedUpStand.capacityA
+  const seatsB = backedUpStand.capacityB
+  const initial = { queueA: 6, queueB: 0, boardedA: 0, boardedB: 0, arrivalsA: 6, arrivalsB: 0, seatsA, seatsB, effects: [] }
+  const firstDispatch = { ...initial, ...board(initial, seatsA, seatsB) }
+  const moved = {
+    ...initial, queueA: 0, queueB: firstDispatch.queueA, arrivalsA: 0, arrivalsB: firstDispatch.queueA,
+    effects: [{ type: 'riderMoved' } satisfies WorldEffect]
+  }
+  return [initial, firstDispatch, moved, { ...moved, ...board(moved, seatsA, seatsB) }]
 }
 
 export function dispatchRush(splitA: number): TaxiRun {

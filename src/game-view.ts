@@ -6,7 +6,7 @@ export type StoryCommand =
   | { type: 'split'; value: number }
   | { type: 'stamp'; value: 'transmission' | 'boarding' }
   | { type: 'fileReceipt'; value: boolean }
-  | { type: 'close' | 'continue' | 'dispatch' | 'rewind' | 'send' | 'resend' | 'wait' | 'inspect' | 'reset' | 'restart' | 'replayTaxi' | 'replayScanner' }
+  | { type: 'close' | 'continue' | 'dispatch' | 'moveRider' | 'rewind' | 'send' | 'resend' | 'wait' | 'inspect' | 'reset' | 'restart' | 'replayTaxi' | 'replayScanner' }
 
 export interface StoryView {
   phase: Phase
@@ -20,6 +20,7 @@ export interface StoryView {
   tick: number
   busy: boolean
   canRewind: boolean
+  practice: { arrivalsA: number; arrivalsB: number; seatsA: number; seatsB: number; boardedA: number; boardedB: number }
   stamp: 'transmission' | 'boarding'
   fileReceipt: boolean
   admissions: number

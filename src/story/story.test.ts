@@ -16,7 +16,9 @@ type Shift = ReturnType<typeof shift>
 
 function startRush(story: Shift) {
   story.act({ type: 'use', equipment: 'splitBox' })
-  story.update(6)
+  story.act({ type: 'dispatch' })
+  story.act({ type: 'moveRider' })
+  story.act({ type: 'dispatch' })
   story.act({ type: 'continue' })
 }
 
@@ -45,26 +47,35 @@ function boardBoth(story: Shift) {
 }
 
 describe('taxi mission and checkpoint', () => {
-  it('takes six active seconds through four visible practice ticks, even with the panel closed', () => {
+  it('waits for each practice decision and carries one stranded rider across the stands after a reload', () => {
     const story = shift()
     story.act({ type: 'use', equipment: 'scanner' })
     story.act({ type: 'dispatch' })
     expect(story.view().phase).toBe('booth')
     expect(story.effects).toEqual([])
     story.act({ type: 'use', equipment: 'splitBox' })
-    expect(story.view()).toMatchObject({ phase: 'practice', panel: 'practice', queueA: 8, queueB: 0, busy: true, tick: 0 })
+    expect(story.view()).toMatchObject({ phase: 'practice', panel: 'practice', queueA: 6, queueB: 0, busy: false, tick: 0 })
     story.act({ type: 'continue' })
-    story.update(1.5)
-    expect(story.view()).toMatchObject({ tick: 1, queueA: 6, queueB: 0, busy: true })
+    story.act({ type: 'moveRider' })
+    story.update(60)
+    expect(story.view()).toMatchObject({ tick: 0, queueA: 6, queueB: 0 })
+    story.act({ type: 'dispatch' })
+    expect(story.view()).toMatchObject({ tick: 1, queueA: 1, queueB: 0, practice: { boardedA: 5, boardedB: 0 } })
     story.act({ type: 'close' })
-    story.update(4.499)
-    expect(story.view()).toMatchObject({ panel: null, tick: 3, queueA: 2, busy: true })
-    story.update(0.001)
-    expect(story.view()).toMatchObject({ panel: null, tick: 4, queueA: 0, busy: false })
-    story.act({ type: 'use', equipment: 'splitBox' })
-    story.act({ type: 'continue' })
-    expect(story.view()).toMatchObject({ phase: 'rush', panel: 'routing', tick: 0, queueA: 4, queueB: 0, splitA: 6 })
-    expect(story.effects.filter(effect => effect.type === 'cabDeparted')).toHaveLength(8)
+    const restored = story.reload()
+    restored.act({ type: 'moveRider' })
+    restored.update(60)
+    expect(restored.view()).toMatchObject({ panel: null, tick: 1, queueA: 1, queueB: 0 })
+    restored.act({ type: 'use', equipment: 'splitBox' })
+    restored.act({ type: 'dispatch' })
+    expect(restored.effects).toEqual([])
+    restored.act({ type: 'moveRider' })
+    expect(restored.view()).toMatchObject({ tick: 2, queueA: 0, queueB: 1 })
+    restored.act({ type: 'dispatch' })
+    expect(restored.view()).toMatchObject({ tick: 3, queueA: 0, queueB: 0, practice: { boardedB: 1 } })
+    expect(restored.effects).toEqual([{ type: 'riderMoved' }, { type: 'dispatch' }, { type: 'cabDeparted', stand: 'B' }])
+    restored.act({ type: 'continue' })
+    expect(restored.view()).toMatchObject({ phase: 'rush', panel: 'routing', tick: 0, queueA: 4, queueB: 0, splitA: 6 })
   })
 
   it('restores a committed rush, rewinds a stalled queue and preserves the first choice on the receipt', () => {
