@@ -5,13 +5,14 @@ import { bakePaint, block, contact, lettering, oval, paint, rod, tube } from './
 
 const ink='#253442', rubber='#202632', glass='#456879', steel='#bcc9c8', cream='#fff1d2'
 type Section=[z:number, width:number, sill:number, shoulder:number, top:number, roofWidth:number]
-function shell(g:T.Group,color:string,sections:Section[]) {
+function shell(g:T.Group,color:string,sections:Section[], omit?: (z:number,face:number)=>boolean) {
   const points:number[]=[], indices:number[]=[]
   for(const [z,w,lo,side,top,rw] of sections){
     points.push(-w*.83,lo,z,w*.83,lo,z,w,lo+.11,z,w,side,z,rw,top,z,-rw,top,z,-w,side,z,-w,lo+.11,z)
   }
   const n=8
   for(let i=0;i<sections.length-1;i++)for(let j=0;j<n;j++){
+    if(omit?.((sections[i][0]+sections[i+1][0])/2,j))continue
     const a=i*n+j,b=i*n+(j+1)%n
     indices.push(a,b,b+n,a,b+n,a+n)
   }
@@ -19,7 +20,35 @@ function shell(g:T.Group,color:string,sections:Section[]) {
   for(let j=1;j<n-1;j++) indices.push(0,j+1,j,end,end+j,end+j+1)
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(points,3));geo.setIndex(indices);geo.computeVertexNormals()
-  g.add(new T.Mesh(geo,paint(color)))
+  const mesh: T.Mesh<T.BufferGeometry,T.Material> = new T.Mesh(geo,paint(color))
+  g.add(mesh)
+  return mesh
+}
+
+function windowPane(parent:T.Group,material:T.Material,points:number[][]) {
+  const geometry=new T.BufferGeometry()
+  geometry.setAttribute('position',new T.Float32BufferAttribute(points.flat(),3))
+  geometry.setIndex([0,1,2,0,2,3])
+  geometry.computeVertexNormals()
+  parent.add(new T.Mesh(geometry,material))
+}
+
+function driverDoor(color:string,glassMaterial:T.Material) {
+  const door=new T.Group()
+  door.name='Driver door hinge'
+  // The front pillar carries the hinge. The trailing edge swings out to the right.
+  door.position.set(.915,0,-.93)
+  block(door,color,.003,.64,.55,.085,.50,1.11)
+  block(door,ink,-.040,.65,.55,.04,.29,.96)
+  block(door,steel,.057,.824,.89,.024,.030,.17)
+  block(door,ink,.006,.905,.56,.070,.052,1.09)
+  rod(door,ink,[-.14,1.48,.48],[-.15,1.49,1.10],.033)
+  rod(door,ink,[-.15,1.49,1.10],[-.023,.905,1.10],.033)
+  windowPane(door,glassMaterial,[[-.017,.92,.04],[-.14,1.48,.48],[-.15,1.48,1.1],[-.023,.92,1.1]])
+  block(door,ink,.030,1.02,.18,.20,.045,.07)
+  oval(door,color,.12,1.055,.17,.12,.075,.15)
+  bakePaint(door)
+  return door
 }
 function wheel(g:T.Group,x:number,z:number,r=.34) {
   const y=r+.055,side=Math.sign(x)||1
@@ -32,11 +61,30 @@ function wheel(g:T.Group,x:number,z:number,r=.34) {
     spoke.rotation.x=-a
   }
 }
-export function hatchback(color='#24aaa4',badge=true) {
+export function hatchback(color='#24aaa4',badge=true,openCabin=false) {
   const g=new T.Group()
-  shell(g,color,[[-1.96,.70,.32,.64,.70,.62],[-1.76,.88,.28,.76,.81,.76],[-1.02,.93,.26,.88,.95,.84],
-    [.84,.94,.27,.90,.98,.85],[1.59,.89,.3,.84,.92,.76],[1.72,.77,.34,.77,.82,.70]])
-  shell(g,glass,[[-1.12,.84,.86,.90,.94,.72],[-.48,.78,.88,1.45,1.53,.64],
+  shell(g,color,[[-1.96,.70,.32,.64,.70,.62],[-1.76,.88,.28,.76,.81,.76],[-.93,.93,.26,.88,.95,.84],
+    [.17,.94,.26,.90,.98,.85],[.84,.94,.27,.90,.98,.85],[1.59,.89,.3,.84,.92,.76],[1.72,.77,.34,.77,.82,.70]],
+    openCabin ? (z,face)=>(z>-.93 && z<.84 && face===4) || (z>-.93 && z<.17 && (face===2||face===3)) : undefined)
+  let door:T.Group|undefined
+  if(openCabin){
+    const tinted=new T.MeshStandardMaterial({color:'#83b2bd',side:T.DoubleSide,transparent:true,opacity:.19,roughness:.22,depthWrite:false})
+    windowPane(g,tinted,[[-.84,.91,-1.09],[.84,.91,-1.09],[.67,1.52,-.48],[-.67,1.52,-.48]])
+    windowPane(g,tinted,[[-.69,1.48,.77],[.69,1.48,.77],[.81,1.01,1.39],[-.81,1.01,1.39]])
+    windowPane(g,tinted,[[-.84,.90,-1.03],[-.69,1.5,-.48],[-.69,1.5,.77],[-.82,.90,1.37]])
+    windowPane(g,tinted,[[.87,.90,.19],[.75,1.49,.19],[.69,1.5,.76],[.81,.91,1.36]])
+    door=driverDoor(color,tinted)
+    block(g,ink,0,.34,-.01,1.68,.085,1.76)
+    for(const x of [-.37,.37]){
+      block(g,ink,x,.75,.08,.51,.51,.12)
+      oval(g,ink,x,1.04,.10,.17,.13,.07)
+    }
+    block(g,ink,0,.91,-.80,1.41,.11,.24)
+    const wheel=new T.Mesh(new T.TorusGeometry(.145,.022,7,22),paint(ink))
+    wheel.position.set(.37,1.00,-.58)
+    wheel.rotation.x=-.23
+    g.add(wheel)
+  }else shell(g,glass,[[-1.12,.84,.86,.90,.94,.72],[-.48,.78,.88,1.45,1.53,.64],
     [.73,.78,.88,1.48,1.55,.66],[1.42,.82,.87,1.06,1.10,.71]])
   shell(g,color,[[-.53,.66,1.46,1.50,1.54,.57],[-.38,.72,1.48,1.54,1.58,.55],[.75,.73,1.49,1.53,1.58,.59],[.91,.68,1.43,1.47,1.52,.55]])
   for(const s of [-1,1]){
@@ -44,11 +92,13 @@ export function hatchback(color='#24aaa4',badge=true) {
     rod(g,ink,[s*.826,.94,.12],[s*.748,1.5,.12],.044)
     rod(g,color,[s*.823,.92,1.4],[s*.7,1.51,.76],.065)
     block(g,ink,s*.925,.38,-.02,.045,.12,2.54)
-    block(g,steel,s*.92,.86,-.1,.035,.035,.21)
+    if(!openCabin||s<0)block(g,steel,s*.92,.86,-.1,.035,.035,.21)
     block(g,steel,s*.923,.85,.91,.035,.035,.17)
     block(g,ink,s*.935,.64,.2,.024,.40,.018)
-    block(g,ink,s*.845,1.05,-.68,.22,.035,.07)
-    oval(g,color,s*.96,1.08,-.68,.12,.083,.15)
+    if(!openCabin || s<0){
+      block(g,ink,s*.845,1.05,-.68,.22,.035,.07)
+      oval(g,color,s*.96,1.08,-.68,.12,.083,.15)
+    }
     block(g,'#eef1d5',s*.59,.69,-1.918,.42,.125,.09).rotation.y=-s*.16
     block(g,'#a52e40',s*.67,.81,1.608,.30,.23,.18)
     block(g,'#ff6f61',s*.68,.85,1.701,.25,.067,.016)
@@ -65,6 +115,7 @@ export function hatchback(color='#24aaa4',badge=true) {
   rod(g,ink,[-.16,1.04,1.446],[.32,1.17,1.344],.017)
   rod(g,ink,[.09,1.55,.65],[.13,1.82,.8],.014)
   bakePaint(g)
+  if(door)g.add(door)
   if(badge) lettering(g,'DL 3C 1708','',0,.627,1.735,.58,.145,0,'#f7ecd1','#243033')
   contact(g,2.5,4.8)
   return g
@@ -156,6 +207,13 @@ export function actorModel(kind:string,id:string){
     if(kind==='officer'){
       oval(g,ink,0,1.6,.02,.20,.065,.205)
       block(g,ink,0,1.55,-.11,.28,.028,.17)
+      const sign=id.includes('diversion')?'←':id.includes('proceed')?'↑':'STOP'
+      const paddle=new T.Group()
+      paddle.position.set(.35,.70,.12)
+      paddle.rotation.z=sign==='STOP'?-.06:-.20
+      tube(paddle,'#825b42',0,.23,0,.026,.48)
+      lettering(paddle,sign,'',0,.60,.02,.60,.40,0,sign==='STOP'?'#b53f3b':'#387c68')
+      g.add(paddle)
     }
     return g
   }

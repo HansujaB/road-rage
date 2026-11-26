@@ -4,6 +4,9 @@ import { actorModel, hatchback } from './road-models'
 import { block, card } from './road-art'
 import { makeDistrict } from './road-district'
 import { makeMark } from './road-marks'
+import { createFriends } from './friends'
+import { addHomeFront, makeHome } from './home-art'
+import type { StagingFrame } from './campaign'
 
 function headlamps(car:T.Group){
   const beam=new T.Group()
@@ -54,7 +57,12 @@ export function createRoadWorld(canvas:HTMLCanvasElement){
   const hemi=new T.HemisphereLight('#ffe0c4','#41546a',2.05);scene.add(hemi)
   const sun=new T.DirectionalLight('#ffba85',2.6);sun.position.set(-25,35,18);scene.add(sun)
   const ferry=makeDistrict(scene)
-  const player=hatchback();scene.add(player)
+  addHomeFront(scene)
+  const interior=new T.Scene()
+  makeHome(interior)
+  const player=hatchback(undefined,true,true);scene.add(player)
+  const hinge=player.getObjectByName('Driver door hinge')!
+  const placeFriends=createFriends(scene,interior,player)
   const beams=headlamps(player)
   const indicators=new T.Group();player.add(indicators)
   for(const z of [-1.89,1.68])block(indicators,'#ffb52b',-.785,.77,z,.16,.10,.08)
@@ -66,6 +74,7 @@ export function createRoadWorld(canvas:HTMLCanvasElement){
   const signalLamps:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>[]=[]
   let currentWidth=0,currentHeight=0,lastTime=0,lastPreview:boolean|undefined,lastMission=0,lastRain:boolean|undefined
   const cameraGoal=new T.Vector3(),lookGoal=new T.Vector3(),aim=new T.Vector3()
+  let lastShot=''
   const markerBase=new T.Group()
   const ring=new T.Mesh(new T.RingGeometry(1.15,1.28,40),new T.MeshBasicMaterial({
     color:'#ffe0a4',transparent:true,opacity:.72,depthWrite:false,side:T.DoubleSide
@@ -75,7 +84,7 @@ export function createRoadWorld(canvas:HTMLCanvasElement){
   function updateMarkers(f:DriveFrame){
     const present=new Set<string>()
     for(const mark of f.marks){
-      const key=[mark.kind,mark.x,mark.d,mark.label].join('/')
+      const key=[mark.kind,mark.x,mark.d,mark.label,'heading' in mark?mark.heading:0].join('/')
       present.add(key)
       if(marks.has(key))continue
       const group=makeMark(mark);marks.set(key,group);scene.add(group)
@@ -101,20 +110,20 @@ export function createRoadWorld(canvas:HTMLCanvasElement){
       let item=actors.get(a.id)
       if(!item||item.kind!==a.kind){
         item?.group.removeFromParent()
-        const modelKey=a.kind==='car'?'car'+(a.id.length%3):a.kind
+        const modelKey=a.kind==='officer'?a.id:a.kind==='car'?'car'+(a.id.length%3):a.kind
         let template=models.get(modelKey)
         if(!template){template=actorModel(a.kind,a.id);models.set(modelKey,template)}
         item={kind:a.kind,group:template.clone(true)};actors.set(a.id,item);scene.add(item.group)
       }
       item.group.position.set(a.x,.015,-a.d)
-      item.group.rotation.y=-a.heading+(['pedestrian','vendor','officer'].includes(a.kind)?Math.PI:0)
+      item.group.rotation.y=a.kind==='officer'?Math.atan2(f.x-a.x,a.d-f.d):-a.heading+(['pedestrian','vendor'].includes(a.kind)?Math.PI:0)
       item.group.visible=!preview&&Math.hypot(a.x-f.x,a.d-f.d)<135
     }
     for(const [id,item]of actors)if(!visible.has(id)){
       item.group.removeFromParent();actors.delete(id)
     }
   }
-  function render(f:DriveFrame,preview=false){
+  function render(f:DriveFrame,preview=false,stage?:StagingFrame,focus?:{x:number;d:number;height:number}){
     const width=canvas.clientWidth||window.innerWidth,height=canvas.clientHeight||window.innerHeight
     if(width!==currentWidth||height!==currentHeight){
       renderer.setSize(width,height,false);currentWidth=width;currentHeight=height
@@ -129,9 +138,14 @@ export function createRoadWorld(canvas:HTMLCanvasElement){
       sun.intensity=wet?1.35:2.6;sun.color.set(wet?'#cdd9e2':'#ffba85')
       hemi.intensity=wet?1.45:2.05;lastRain=wet
     }
-    const dt=Math.max(0,Math.min(.12,f.time-lastTime))
-    const snap=preview!==lastPreview || f.mission!==lastMission || f.time<lastTime || camera.position.distanceTo(cameraGoal)>55
-    lastPreview=preview;lastMission=f.mission;lastTime=f.time
+    const onFoot=stage && stage.phase!=='driving' && stage.phase!=='lesson' && !preview
+    const inside=Boolean(onFoot && stage.inside)
+    const cinematic=stage?.phase==='intro'
+    const time=onFoot?stage.time:f.time
+    const shot=focus?'focus'+[focus.x,focus.d,focus.height].join('/'):preview?'title':inside?(cinematic?'home-intro':'home'):onFoot?(cinematic?'street-intro':'street'):'drive'
+    const dt=Math.max(0,Math.min(.12,time-lastTime))
+    const snap=shot!==lastShot||preview!==lastPreview||f.mission!==lastMission||time<lastTime||camera.position.distanceTo(cameraGoal)>55
+    lastShot=shot;lastPreview=preview;lastMission=f.mission;lastTime=time
     if(preview){
       // The waterfront portrait looks out over the original pier, city skyline
       // and observation wheel, putting the car on the unobstructed right side.
@@ -139,29 +153,66 @@ export function createRoadWorld(canvas:HTMLCanvasElement){
       player.rotation.y=-.63
       cameraGoal.set(-34.8,portrait?2.8:2.05,-35.9)
       lookGoal.set(-41.7,portrait?1.16:1.28,portrait?-42.8:-39.7)
+    }else if(inside && stage){
+      // An open-front cutaway keeps the exit and furnishings visible as the lead walks.
+      if(cinematic){
+        cameraGoal.set(1.12,1.62,4.58)
+        lookGoal.set(portrait?-.08:-.47,1.06,1.10)
+      }else{
+        cameraGoal.set(stage.x*.35,portrait?3.1:3.45,6.15+stage.z*.20)
+        lookGoal.set(stage.x*(portrait?.78:.38),.89,stage.z*(portrait?.67:.34)-.24)
+      }
     }else{
       player.position.set(f.x,.015,-f.d);player.rotation.y=-f.heading
+      player.updateWorldMatrix(true,false)
       const sx=Math.sin(f.heading),cz=Math.cos(f.heading)
-      const distance=(portrait?7.4:6.8)+Math.min(1.55,Math.abs(f.speed)*.065)
-      cameraGoal.set(f.x-sx*distance,portrait?4.8:3.9,-f.d+cz*distance)
-      lookGoal.set(f.x+sx*4.9,1.13,-f.d-cz*4.9)
+      if(onFoot && stage){
+        if(cinematic){
+          cameraGoal.set(stage.x+1.25,1.71,stage.z+3.02)
+          lookGoal.set(stage.x-(portrait?.05:.62),.99,stage.z-.38)
+        }else if(stage.phase==='opening' || stage.phase==='boarding'){
+          cameraGoal.set(3.45,2.33,3.64)
+          lookGoal.set(.50,.88,-.13)
+        }else{
+          // Keep the walking camera outside the porch wall as the player exits.
+          const porch=stage.mission===1||stage.mission===3||stage.mission===5
+          const back=porch?Math.min(stage.z+4.32,10.45):stage.z+4.32
+          cameraGoal.set(stage.x+.91+(stage.z+4.32-back)*.55,portrait?3.09:2.82,back)
+          lookGoal.set(stage.x,.86,stage.z-1.1)
+        }
+        player.localToWorld(cameraGoal);player.localToWorld(lookGoal)
+      }else if(focus){
+        // Approach from the driver's side of the object so the front of its sign reads correctly.
+        const dx=f.x-focus.x,dz=focus.d-f.d
+        const len=Math.hypot(dx,dz)
+        const towardX=len>.2?dx/len:-sx,towardZ=len>.2?dz/len:cz
+        cameraGoal.set(focus.x+towardX*4.2,focus.height+.48,-focus.d+towardZ*4.2)
+        const shift=portrait?0:.70
+        lookGoal.set(focus.x-shift*towardZ,focus.height-.32,-focus.d+shift*towardX)
+      }else{
+        const distance=(portrait?7.4:6.8)+Math.min(1.55,Math.abs(f.speed)*.065)
+        cameraGoal.set(f.x-sx*distance,portrait?4.8:3.9,-f.d+cz*distance)
+        lookGoal.set(f.x+sx*4.9,1.13,-f.d-cz*4.9)
+      }
     }
+    hinge.rotation.y=(stage?.door??0)*1.17
+    placeFriends(f,preview,stage)
     camera.position.lerp(cameraGoal,snap?1:1-Math.exp(-dt*10))
     aim.lerp(lookGoal,snap?1:1-Math.exp(-dt*13))
     camera.lookAt(aim);sky.position.copy(camera.position)
     rain.visible=wet
     rain.position.set(f.x,6-(f.time*8)%6,-f.d-5)
     beams.visible=f.lights&&!preview;indicators.visible=f.indicator&&!preview&&f.time%1<.5
-    markerBase.visible=!preview&&f.mission!==5&&f.status==='driving'
+    markerBase.visible=!preview&&!onFoot&&!focus&&f.mission!==5&&f.status==='driving'
     markerBase.position.set(f.target.x,.068,-f.target.d)
     markerBase.scale.setScalar(1+.045*Math.sin(f.time*2.9))
     ferry.position.y=.20+Math.sin(f.time*.73)*.055
     updateMarkers(f);updateActors(f,preview)
-    renderer.render(scene,camera)
+    renderer.render(inside?interior:scene,camera)
   }
   return {render,dispose(){
     const geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>()
-    for(const root of [scene,...models.values()])root.traverse(node=>{
+    for(const root of [scene,interior,...models.values()])root.traverse(node=>{
       if(node instanceof T.Mesh || node instanceof T.LineSegments){
         geometries.add(node.geometry)
         for(const m of Array.isArray(node.material)?node.material:[node.material])materials.add(m)
