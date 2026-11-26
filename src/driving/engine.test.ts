@@ -1,0 +1,118 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createDrive } from './engine'
+import { events, onRoad, streetEventObjects } from './routes'
+import type { DriveEngine, DriveFrame, DriveInput, Mission } from './types'
+
+const idle: DriveInput = { throttle: 0, brake: 0, steer: 0, lights: false, indicator: false, horn: false, interact: false }
+const dt = 1 / 30
+
+function walk(engine: DriveEngine, seconds: number, input: (f: DriveFrame) => DriveInput) {
+  for (let i = 0; i < seconds * 30 && engine.frame.status === 'driving'; i++) engine.step(dt, input(engine.frame))
+}
+
+/** Drive each authored route with the exact wheel, pedals and switches available to a player. */
+function carefulDriver(f: DriveFrame): DriveInput {
+  let { x, d } = f.target
+  let cruise = 4.2
+  const near = (goal: number) => Math.max(0, Math.min(cruise, (goal - f.d) * 1.25))
+  const pedestrian = f.actors.find(a => a.id === 'crossing-person')
+  switch (f.target.label) {
+    case 'Stop line': cruise = near(26.5); break
+    case 'Traffic signal': if (f.signal !== 'green' && f.d < 50.5) cruise = near(48.5); break
+    case 'Zebra crossing':
+    case 'Market crossing':
+    case 'Officer’s diversion':
+      if (pedestrian && pedestrian.x <= 0.8) cruise = near(d - 5)
+      break
+    case 'Auto stand': {
+      const lead = f.actors.find(a => a.id === 'lead')
+      if (lead) cruise = Math.min(cruise, Math.max(0, (lead.d - f.d - 4) / 3.2))
+      break
+    }
+    case 'Monsoon diversion': cruise = 3.7; break
+    case 'Turn left': d = 61; break
+    case 'Hospital Road': x = -39.5; break
+    case 'Emergency entrance': {
+      const cow = f.actors.find(a => a.kind === 'cow')
+      if (cow && cow.x < -36 && f.d < 124) cruise = near(119)
+      else cruise = near(d)
+      break
+    }
+    case 'Police checkpoint': cruise = near(d); break
+    case 'Hold at kerb': cruise = 0; break
+    case 'Party parking':
+    case 'Parcel desk':
+    case 'Motor Works': cruise = near(d); break
+  }
+  // Aim along the road beyond intermediate waypoints to keep the steering stable at the marker itself.
+  if (['Stop line', 'Traffic signal', 'Zebra crossing', 'Market traffic', 'Auto stand', 'Market crossing', 'Officer’s diversion'].includes(f.target.label))
+    d = Math.max(d + 12, f.d + 4)
+  const direction = Math.atan2(x - f.x, d - f.d)
+  const difference = Math.atan2(Math.sin(direction - f.heading), Math.cos(direction - f.heading))
+  const steer = Math.max(-1, Math.min(1, difference * 1.6))
+  return { ...idle, lights: true, indicator: true, interact: true, steer, throttle: f.speed < cruise - 0.08 ? 0.65 : 0,
+    brake: f.speed > cruise + 0.08 ? 0.55 : 0 }
+}
+
+describe('Indian driving routes', () => {
+  it.each([1, 2, 3, 4] as Mission[])('allows a careful driver to complete mission %i with no collisions or fines', mission => {
+    const engine = createDrive(mission)
+    walk(engine, 130, carefulDriver)
+    const f = engine.frame
+    expect({ status: f.status, why: f.status === 'passed' ? '' : [f.objective, f.target.label, f.x, f.d, f.feedback] })
+      .toEqual({ status: 'passed', why: '' })
+    expect(f.collisions).toBe(0)
+    expect(f.fines).toBe(0)
+    expect(f.xp).toBeGreaterThan(0)
+  })
+
+  it('records a missed stop and shows the patrol before ending the attempt', () => {
+    const engine = createDrive(1)
+    const ignoreSigns = (f: DriveFrame) => ({ ...idle, throttle: f.speed < 6 ? 1 : 0 })
+    walk(engine, 6.25, ignoreSigns)
+    expect(engine.frame.alert).toBeGreaterThan(0)
+    expect(engine.frame.actors.some(a => a.kind === 'police')).toBe(true)
+    walk(engine, 4, ignoreSigns)
+    expect(engine.frame.status).toBe('failed')
+    expect(engine.frame.fines).toBeGreaterThan(0)
+  })
+
+  it('stalls a vehicle taking the flooded shortcut', () => {
+    const engine = createDrive(3)
+    walk(engine, 32, f => ({ ...idle, lights: true, throttle: f.speed < 5 ? 0.8 : 0 }))
+    expect(engine.frame.status).toBe('failed')
+    expect(engine.frame.feedback).toContain('Floodwater')
+  })
+
+  it('holds a stop while braking and reverses after a second press', () => {
+    const engine = createDrive(5)
+    walk(engine, 1, () => ({ ...idle, throttle: 1 }))
+    walk(engine, 3, () => ({ ...idle, brake: 1 }))
+    const stopped = engine.frame.d
+    walk(engine, 2, () => ({ ...idle, brake: 1 }))
+    expect(engine.frame.d).toBeCloseTo(stopped)
+    engine.step(dt, idle)
+    walk(engine, 1, () => ({ ...idle, brake: 1 }))
+    expect(engine.frame.d).toBeLessThan(stopped)
+  })
+
+  it('keeps parked blocks closed and the junctions connected', () => {
+    expect(onRoad(-17, 85)).toBe(false)
+    expect(onRoad(-17, 59)).toBe(true)
+    expect(onRoad(-39, 101)).toBe(true)
+    expect(onRoad(80, 60)).toBe(false)
+  })
+
+  it('draws free-roam encounters and supports their full deck on an eastbound road', () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.32)
+    try {
+      const engine = createDrive(5)
+      walk(engine, 1, () => ({ ...idle, throttle: 0.7 }))
+      expect(engine.frame.target.label).not.toBe('Waterfront')
+      for (const kind of events) {
+        const objects = streetEventObjects({ kind, x: 3, d: 60, heading: Math.PI / 2, age: 2 })
+        expect([...objects.actors, ...objects.marks].every(p => Number.isFinite(p.x + p.d))).toBe(true)
+      }
+    } finally { random.mockRestore() }
+  })
+})
