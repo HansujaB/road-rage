@@ -44,9 +44,44 @@ const parcel = svg('<path d="m64 12 43 21-43 24-43-24Z" fill="#ffce82"/><path d=
 export const documents = ['Driving licence', 'Registration certificate (RC)', 'Valid insurance', 'PUC certificate, where applicable']
 export const documentsSource = 'https://mparivahan.parivahan.gov.in/docs/Advisory1-23-09-19.pdf'
 
+export const chapters = {
+  1: {
+    character: 'Jason Duval', location: '18 Palmetto Lane, Ocean Beach', time: 'Friday morning',
+    dialogue: [
+      ['Lucia', 'Jason. Your keys are next to the chai.'],
+      ['Jason', 'First car I’ve ever owned. Listen to that engine.'],
+      ['Lucia', 'So can the neighbours. Come on, Motor Works is open.'],
+    ],
+  },
+  2: {
+    character: 'Lucia Caminos', location: 'Motor Works, Ocean Beach', time: 'Friday afternoon',
+    dialogue: [
+      ['Jason', 'Runs like a dream. Your turn.'],
+      ['Lucia', 'I promised the shopkeeper I’d get this parcel to the market.'],
+      ['Jason', 'I’ll hold it. You’d better leave some room behind those autos.'],
+    ],
+  },
+  3: {
+    character: 'Jason Duval', location: '18 Palmetto Lane, Ocean Beach', time: 'Saturday, monsoon rain',
+    dialogue: [
+      ['Niko', 'Slipped on your front steps. Can someone give me a lift?'],
+      ['Jason', 'I’ll drive. Lucia, help Niko into the back.'],
+      ['Lucia', 'The underpass is flooded. I’ll find us another way to the hospital.'],
+    ],
+  },
+  4: {
+    character: 'Lucia Caminos', location: 'Waterfront Hospital', time: 'Saturday evening',
+    dialogue: [
+      ['Niko', 'Just a sprain. Go on, you two. Save me some cake.'],
+      ['Jason', 'The shopkeeper lent us her car for the party. I’ve got the papers.'],
+      ['Lucia', 'I’ll drive. Keep those handy, there’s a checkpoint by the pier.'],
+    ],
+  },
+} as const
+
 export const routes: Record<Mission, RouteBrief> = {
   1: {
-    title: 'License to Survive', story: 'Jason hands you the keys. “Take the wheel. I’ll meet you at Motor Works.”',
+    title: 'License to Survive', story: 'Jason’s first car is parked outside their flat. Motor Works opens in ten.',
     skill: 'Road Rules', reward: 2000, activity: 'Read the road', lessons: [
       { art: stop, description: 'Red eight-sided sign with STOP lettering', question: 'What do you do at this sign?', choices: ['Come to a full stop', 'Roll through slowly'], answer: 0, hint: 'Bring the wheels to a complete stop before the line.' },
       { art: noEntry, description: 'Red circle with a white horizontal bar', question: 'Can you turn into this street?', choices: ['Yes, if it looks clear', 'Find another way'], answer: 1, hint: 'The white bar closes this entry to traffic from your direction.' },
@@ -55,20 +90,20 @@ export const routes: Record<Mission, RouteBrief> = {
     ],
   },
   2: {
-    title: 'Bumper to Bumper', story: 'Lucia has a parcel for the market. “Can you drop it off? The autos are already backing up.”',
+    title: 'Bumper to Bumper', story: 'Lucia owes the shopkeeper a delivery. Jason has the parcel, and Lucia has the keys.',
     skill: 'Defensive Driving', reward: 4000, activity: 'Leave a gap', lessons: [
       { art: parcel, description: 'A wrapped delivery parcel', question: 'An auto ahead slows to pick someone up.', choices: ['Ease off and leave space', 'Squeeze past its door'], answer: 0, hint: 'That space gives you time when someone brakes or steps out.' },
     ],
   },
   3: {
-    title: 'The Road Is Lying', story: 'Lucia is hurt. She climbs into your passenger seat while Jason calls ahead to the hospital.',
+    title: 'The Road Is Lying', story: 'Niko needs a lift to hospital. Jason drives through the rain while Lucia finds the way.',
     skill: 'Hazard Handling', reward: 7000, activity: 'Monsoon route', lessons: [
       { art: rain, description: 'A warning sign in standing water', question: 'You can’t see the road under the water.', choices: ['Try the shortcut', 'Take the signed diversion'], answer: 1, hint: 'Water can hide a washed-out road or a deep pothole.' },
       { art: lamp, description: 'A dipped headlamp', question: 'Rain hides the next pothole. How do you approach?', choices: ['Low beams, more space, slow early', 'Brake hard at the last second'], answer: 0, hint: 'Ease off early. Wet roads give your tyres less grip.' },
     ],
   },
   4: {
-    title: 'Police, Papers & Pressure', story: 'Lucia and Jason are waiting at the party. You’re driving the borrowed car when an officer waves you over.',
+    title: 'Police, Papers & Pressure', story: 'Lucia has a borrowed car and a party to get to. Jason keeps the papers close.',
     skill: 'City Driver', reward: 10000, activity: 'Read the officer', lessons: [
       { art: officer('stop'), description: 'Officer facing you with a raised palm', question: 'The officer holds a palm towards you.', choices: ['Continue slowly', 'Stop where directed'], answer: 1, hint: 'A raised palm facing you calls you to a stop.' },
       { art: officer('proceed'), description: 'Officer beckoning traffic forward', question: 'The officer beckons you forward.', choices: ['Proceed when clear', 'Turn around'], answer: 0, hint: 'Check the crossing and move when it is safe.' },

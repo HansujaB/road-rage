@@ -1,4 +1,5 @@
-import { documents, documentsSource, routes } from './curriculum'
+import { chapters, documents, documentsSource, routes } from './curriculum'
+import type { StagingFrame } from './campaign'
 import { drawRadar } from './radar'
 import type { ControlKey, DriveFrame, Mission, Progress } from './types'
 import '@fontsource/atkinson-hyperlegible-next/latin-400.css'
@@ -8,6 +9,9 @@ import '@fontsource/barlow-condensed/latin-900.css'
 import './driving.css'
 
 interface DriveActions {
+  intro(mission: Mission): void
+  use(): void
+  swap(): void
   start(mission: Mission): void
   menu(): void
   control(key: ControlKey, down: boolean): void
@@ -22,8 +26,10 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
   root.classList.add('rr-ui')
   let active: Mission = 1
   let progress: Progress = { completed: [], cash: 0, xp: 0, reputation: 0 }
-  let stage: 'menu' | 'brief' | 'hud' | 'report' = 'menu'
+  let stage: 'menu' | 'intro' | 'encounter' | 'foot' | 'hud' | 'report' = 'menu'
+  let line = 0
   let page = 0
+  let resumeRoad: (() => void) | undefined
   let gapTime = 0
   let lastFrameTime = -1
   let hudNodes: Record<string, HTMLElement> = {}
@@ -46,6 +52,7 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
   function surface(next: typeof stage, content: string) {
     for (const pointer of [...held.keys()]) release(pointer)
     stage = next
+    if (next !== 'encounter') resumeRoad = undefined
     root.dataset.screen = next
     root.innerHTML = content
     if (next !== 'hud') root.querySelector<HTMLElement>('[data-focus]')?.focus({ preventScroll: true })
@@ -80,20 +87,55 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     if (!unlocked(m)) return
     active = m
     page = 0
+    line = 0
     gapTime = 0
+    actions.intro(m)
     if (m === 5) launch()
-    else brief()
+    else {
+      const shot = chapters[m]
+      surface('intro', `<section class="rr-scene" aria-label="Mission introduction">
+        <header><span>${shot.location}</span><time>${shot.time}</time></header>
+        <div class="rr-scene-story">
+          <p data-cast>${shot.character}</p>
+          <h2>${routes[m].title}</h2>
+          <div class="rr-subtitles" aria-live="polite" aria-atomic="true"><b data-speaker></b><span data-dialogue></span></div>
+        </div>
+        <footer>${button('skip', 'Skip intro', 'rr-scene-skip')}<button type="button" data-do="advance" data-focus>Continue</button></footer>
+      </section>`)
+      subtitle()
+    }
   }
 
-  function brief() {
+  function subtitle() {
+    if (stage !== 'intro' || active === 5) return
+    const lines = chapters[active].dialogue
+    const [speaker, words] = lines[line]
+    root.querySelector('[data-speaker]')!.textContent = speaker
+    root.querySelector('[data-dialogue]')!.textContent = words
+    root.querySelector('[data-do="advance"]')!.textContent = line === lines.length - 1 ? 'Begin mission' : 'Continue'
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      root.querySelector('.rr-subtitles')!.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'ease-out' })
+    }
+  }
+
+  function leaveIntro() {
+    if (stage === 'intro') launch()
+  }
+
+  function advance() {
+    if (stage !== 'intro' || active === 5) return
+    if (++line >= chapters[active].dialogue.length) leaveIntro()
+    else subtitle()
+  }
+
+  function encounter(m: Mission, index: number, done: () => void) {
+    active = m
+    page = index
+    gapTime = 0
+    resumeRoad = done
     const route = routes[active]
     const gap = active === 2 && page === 0
     const papers = active === 4 && page === route.lessons.length
-    const count = route.lessons.length + Number(active === 2 || active === 4)
-    if (page >= count) {
-      launch()
-      return
-    }
     let content = ''
     if (gap) {
       content = `<div class="rr-gap-art" role="img" aria-label="An auto beside a roadside pole"><div class="rr-pole"></div><div class="rr-mini-auto"><i></i></div></div>
@@ -101,20 +143,26 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
         <p>Watch it pass the pole. Count three seconds before you reach the same spot.</p>
         ${button('gap', 'Send the auto past the pole', 'rr-primary')}`
     } else if (papers) {
-      content = `<h2 data-focus tabindex="-1">Pack the papers.</h2><p>Tap each valid document for the borrowed car.</p>
+      content = `<h2 data-focus tabindex="-1">The officer asks for your papers.</h2><p>Choose what Jason should hand over.</p>
         <fieldset class="rr-docs"><legend class="rr-sr">Vehicle documents</legend>${documents.map(doc => `<label><input type="checkbox"> ${doc}</label>`).join('')}</fieldset>
         <p class="rr-fineprint">Issued digital records in DigiLocker or mParivahan are accepted. <a href="${documentsSource}" target="_blank" rel="noopener">Official guidance</a></p>
-        <button type="button" class="rr-primary" data-do="launch" disabled>Drive to the checkpoint</button>`
+        <button type="button" class="rr-primary" data-do="papers" disabled>Present papers</button>`
     } else {
       const lesson = route.lessons[page - Number(active === 2)]
       content = `<div class="rr-lesson-art" role="img" aria-label="${lesson.description}">${lesson.art}</div>
         <h2 data-focus tabindex="-1">${lesson.question}</h2>
         <div class="rr-answers">${lesson.choices.map((answer, i) => button(`answer-${i}`, answer, 'rr-choice')).join('')}</div>`
     }
-    surface('brief', `<section class="rr-cover rr-brief-cover"><div class="rr-brief-panel">
-      <header class="rr-brief-head">${button('menu', '‹ Missions', 'rr-text')}<span>${page + 1} / ${count}</span></header>
+    surface('encounter', `<section aria-label="Road encounter" class="rr-encounter">
       <p class="rr-meta">${route.activity}</p>${content}<p data-status role="status" class="rr-response"></p>
-      </div></section>`)
+      </section>`)
+  }
+
+  function finishEncounter() {
+    if (stage !== 'encounter' || !resumeRoad) return
+    const done = resumeRoad
+    resumeRoad = undefined
+    done()
   }
 
   function answer(index: number, el: HTMLButtonElement) {
@@ -122,8 +170,7 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     const lesson = route.lessons[page - Number(active === 2)]
     if (!lesson) return
     if (index === lesson.answer) {
-      page++
-      brief()
+      finishEncounter()
     } else {
       el.disabled = true
       root.querySelector<HTMLElement>('[data-status]')!.textContent = lesson.hint
@@ -142,8 +189,7 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     }
     const seconds = (performance.now() - gapTime) / 1000
     if (seconds >= 3) {
-      page++
-      brief()
+      finishEncounter()
     } else {
       gapTime = 0
       root.querySelector('.rr-gap-art')?.classList.remove('rr-gap-going')
@@ -156,17 +202,43 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     return `<button type="button" aria-label="${name}" data-control="${key}">${label}</button>`
   }
 
+  function foot(s: StagingFrame, prompt: string) {
+    active = s.mission
+    if (stage !== 'foot') {
+      surface('foot', `<div class="rr-drive rr-walk">
+        <div class="rr-order"><p class="rr-meta" data-cast></p><strong data-place></strong><span data-instruction></span></div>
+        ${button('menu', 'Pause', 'rr-hud-menu')}
+        <div class="rr-walk-keys">WASD / arrows · Walk</div>
+        <div class="rr-touch rr-walk-touch"><div class="rr-dpad">
+        ${touch('gas', 'Walk forward', '▲')}${touch('left', 'Walk left', '◀')}${touch('brake', 'Walk back', '▼')}${touch('right', 'Walk right', '▶')}
+        </div></div>
+        <button type="button" class="rr-use" data-do="use" hidden><kbd aria-hidden="true">E</kbd><span></span></button>
+      </div>`)
+    }
+    const lead = s.lead === 'lucia' ? 'Lucia Caminos' : 'Jason Duval'
+    const place = s.inside ? '18 Palmetto Lane, Ocean Beach' : s.mission === 2 ? 'Motor Works' : s.mission === 4 ? 'Waterfront Hospital' : 'Palmetto Lane'
+    const objective = s.phase === 'boarding' ? 'Getting into the driver’s seat…' : s.phase === 'opening' ? (s.door >= 1 ? 'Take the driver’s seat.' : 'Opening the driver’s door…') :
+      s.inside ? 'Walk to the front door.' : 'Walk to the driver’s door on the right.'
+    const labels = [['[data-cast]', lead], ['[data-place]', place], ['[data-instruction]', objective], ['.rr-use span', prompt]]
+    for (const [selector, label] of labels) {
+      const node = root.querySelector(selector)!
+      if (node.textContent !== label) node.textContent = label
+    }
+    root.querySelector<HTMLButtonElement>('[data-do="use"]')!.hidden = !prompt
+  }
+
   function buildHud(frame: DriveFrame) {
     active = frame.mission
     const aux = touch('lights', 'Headlights', 'Lights') + touch('indicator', 'Left indicator', 'Signal') +
       touch('horn', 'Horn') + touch('interact', 'Interact', 'Use')
     surface('hud', `<div class="rr-drive">
-      <div class="rr-order"><p class="rr-meta">${routes[active].title}</p><strong data-value="objective"></strong><span data-value="target"></span></div>
+      <div class="rr-order"><p class="rr-meta"><b data-value="lead"></b> · ${routes[active].title}</p><strong data-value="objective"></strong><span data-value="target"></span></div>
       ${button('menu', 'Pause', 'rr-hud-menu')}
+      ${active === 5 ? '<button type="button" class="rr-swap" data-do="swap" hidden></button>' : ''}
       <div class="rr-message" role="status" data-value="feedback"></div>
       <div class="rr-navi"><div class="rr-compass"><canvas width="160" height="160" aria-label="Street map, north up"></canvas><span>N</span></div>
       <div class="rr-speed"><b data-value="speed">0</b> km/h</div></div>
-      <div class="rr-condition">${meter('health', 'Health')}${meter('damage', 'Damage')}${active === 3 ? meter('friendHealth', 'Friend') : ''}
+      <div class="rr-condition">${meter('health', 'Health')}${meter('damage', 'Damage')}${active === 3 ? meter('friendHealth', 'Niko') : ''}
       <span data-value="alert"></span><span data-value="state"></span></div>
       <details class="rr-keys"><summary>Controls</summary><div><b>W / ↑</b> Gas <b>S / ↓</b> Brake · press again to reverse <b>A D / ← →</b> Steer <b>Q</b> Left indicator <b>L</b> Headlights <b>H</b> Horn <b>E</b> Interact <b>M</b> Mute <b>Esc</b> Pause</div></details>
       <div class="rr-touch"><div class="rr-steer">${touch('left', 'Steer left', '◀')}${touch('right', 'Steer right', '▶')}</div><div class="rr-aux">${aux}</div><div class="rr-pedals">${touch('brake', 'Brake or reverse', 'Brake')}${touch('gas', 'Accelerate', 'Gas')}</div></div>
@@ -179,8 +251,15 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     if (hudNodes[key].textContent !== value) hudNodes[key].textContent = value
   }
 
-  function hud(frame: DriveFrame) {
+  function hud(frame: DriveFrame, lead: StagingFrame['lead'] = frame.mission % 2 === 0 ? 'lucia' : 'jason') {
     if (stage !== 'hud' || active !== frame.mission) buildHud(frame)
+    setText('lead', lead === 'lucia' ? 'Lucia Caminos' : 'Jason Duval')
+    if (frame.mission === 5) {
+      const swap = root.querySelector<HTMLButtonElement>('[data-do="swap"]')!
+      swap.hidden = Math.abs(frame.speed) > .1
+      const switchTo = lead === 'lucia' ? 'Switch to Jason' : 'Switch to Lucia'
+      if (swap.textContent !== switchTo) swap.textContent = switchTo
+    }
     if (frame.time >= lastFrameTime && frame.time - lastFrameTime < 0.08) return
     lastFrameTime = frame.time
     setText('speed', String(Math.round(Math.abs(frame.speed) * 3.6)))
@@ -213,21 +292,30 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
       ${passed ? `<p class="rr-award">${active === 1 ? route.skill + ' · ' : ''}${badge}</p>` : ''}
       <div class="rr-totals"><span>Earned<strong>${money(payout)}</strong></span><span>Fines<strong>${money(frame.fines)}</strong></span><span>Drive XP<strong>${frame.xp}</strong></span></div>
       <details class="rr-drawer"><summary>Driving score</summary><dl class="rr-scores">${extras}</dl></details>
-      <div class="rr-report-actions">${button(passed ? 'next' : 'retry', passed ? (active === 4 ? 'Enter free roam' : 'Next mission') : 'Retry drive', 'rr-primary')}${button('menu', 'Mission list', 'rr-text')}</div>
+      <div class="rr-report-actions">${button(passed ? 'next' : 'retry', passed ? (active === 4 ? 'Enter free roam' : active === 2 ? 'Play as Jason' : 'Play as Lucia') : 'Retry drive', 'rr-primary')}${button('menu', 'Mission list', 'rr-text')}</div>
     </div></section>`)
     root.querySelector('[data-reason]')!.textContent = frame.feedback
   }
 
   root.addEventListener('click', event => {
     const el = (event.target as HTMLElement).closest<HTMLButtonElement>('button')
-    if (!el || el.disabled) return
+    if (!el) {
+      if (stage === 'intro' && (event.target as HTMLElement).closest('.rr-scene')) advance()
+      return
+    }
+    if (el.disabled) return
     if (el.dataset.route) return begin(Number(el.dataset.route) as Mission)
     const action = el.dataset.do
     if (action?.startsWith('answer-')) return answer(Number(action.slice(7)), el)
     switch (action) {
       case 'brief': return begin(active)
+      case 'advance': return advance()
+      case 'skip': return leaveIntro()
+      case 'use': return actions.use()
+      case 'swap': return actions.swap()
       case 'gap': return gap(el)
-      case 'launch': case 'retry': return launch()
+      case 'papers': return finishEncounter()
+      case 'retry': return begin(active)
       case 'menu': return actions.menu()
       case 'next': return begin(Math.min(5, active + 1) as Mission)
     }
@@ -238,7 +326,7 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     }
   }, options)
   root.addEventListener('change', () => {
-    const launchButton = root.querySelector<HTMLButtonElement>('[data-do="launch"]')
+    const launchButton = root.querySelector<HTMLButtonElement>('[data-do="papers"]')
     if (launchButton) launchButton.disabled = Boolean(root.querySelector('.rr-docs input:not(:checked)'))
   }, options)
   root.addEventListener('pointerdown', e => {
@@ -259,5 +347,5 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     for (const id of [...held.keys()]) release(id)
     listeners.abort()
   }
-  return { menu, hud, report, dispose }
+  return { menu, foot, hud, encounter, report, dispose }
 }
