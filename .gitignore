@@ -5,3 +5,19 @@ playwright-report/
 .env*
 !.env.example
 *.log
+
+# Local test runs, coverage and screenshots
+/coverage/
+/blob-report/
+/playwright/.cache/
+/qa/screenshots/
+/qa/*.png
+/qa/RELEASE.md
+*.tsbuildinfo
+
+# Workstation-specific settings and OS metadata
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
