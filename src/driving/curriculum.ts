@@ -46,7 +46,7 @@ export const documentsSource = 'https://mparivahan.parivahan.gov.in/docs/Advisor
 
 export const routes: Record<Mission, RouteBrief> = {
   1: {
-    title: 'License to Survive', story: 'Your friend hands you the keys. First stop, the mechanic on the waterfront.',
+    title: 'License to Survive', story: 'Jason hands you the keys. “Take the wheel. I’ll meet you at Motor Works.”',
     skill: 'Road Rules', reward: 2000, activity: 'Read the road', lessons: [
       { art: stop, description: 'Red eight-sided sign with STOP lettering', question: 'What do you do at this sign?', choices: ['Come to a full stop', 'Roll through slowly'], answer: 0, hint: 'Bring the wheels to a complete stop before the line.' },
       { art: noEntry, description: 'Red circle with a white horizontal bar', question: 'Can you turn into this street?', choices: ['Yes, if it looks clear', 'Find another way'], answer: 1, hint: 'The white bar closes this entry to traffic from your direction.' },
@@ -55,20 +55,20 @@ export const routes: Record<Mission, RouteBrief> = {
     ],
   },
   2: {
-    title: 'Bumper to Bumper', story: 'A shopkeeper needs this parcel across town. The autos are already queuing outside.',
+    title: 'Bumper to Bumper', story: 'Lucia has a parcel for the market. “Can you drop it off? The autos are already backing up.”',
     skill: 'Defensive Driving', reward: 4000, activity: 'Leave a gap', lessons: [
       { art: parcel, description: 'A wrapped delivery parcel', question: 'An auto ahead slows to pick someone up.', choices: ['Ease off and leave space', 'Squeeze past its door'], answer: 0, hint: 'That space gives you time when someone brakes or steps out.' },
     ],
   },
   3: {
-    title: 'The Road Is Lying', story: 'Your friend needs the hospital. Monsoon rain has covered the quickest way there.',
+    title: 'The Road Is Lying', story: 'Lucia is hurt. She climbs into your passenger seat while Jason calls ahead to the hospital.',
     skill: 'Hazard Handling', reward: 7000, activity: 'Monsoon route', lessons: [
       { art: rain, description: 'A warning sign in standing water', question: 'You can’t see the road under the water.', choices: ['Try the shortcut', 'Take the signed diversion'], answer: 1, hint: 'Water can hide a washed-out road or a deep pothole.' },
       { art: lamp, description: 'A dipped headlamp', question: 'Rain hides the next pothole. How do you approach?', choices: ['Low beams, more space, slow early', 'Brake hard at the last second'], answer: 0, hint: 'Ease off early. Wet roads give your tyres less grip.' },
     ],
   },
   4: {
-    title: 'Police, Papers & Pressure', story: 'You borrowed a car for the evening. Ahead, an officer signals. Behind you, an ambulance.',
+    title: 'Police, Papers & Pressure', story: 'Lucia and Jason are waiting at the party. You’re driving the borrowed car when an officer waves you over.',
     skill: 'City Driver', reward: 10000, activity: 'Read the officer', lessons: [
       { art: officer('stop'), description: 'Officer facing you with a raised palm', question: 'The officer holds a palm towards you.', choices: ['Continue slowly', 'Stop where directed'], answer: 1, hint: 'A raised palm facing you calls you to a stop.' },
       { art: officer('proceed'), description: 'Officer beckoning traffic forward', question: 'The officer beckons you forward.', choices: ['Proceed when clear', 'Turn around'], answer: 0, hint: 'Check the crossing and move when it is safe.' },
