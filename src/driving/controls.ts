@@ -23,7 +23,7 @@ export function driveControls(active: () => boolean, menu: () => void) {
 
   window.addEventListener('keydown', event => {
     if (!active() || event.ctrlKey || event.metaKey || event.altKey) return
-    if (event.code === 'Escape') { menu(); return }
+    if (event.code === 'Escape') { event.preventDefault(); menu(); return }
     const key = keyboard[event.code]
     if (!key) return
     event.preventDefault()

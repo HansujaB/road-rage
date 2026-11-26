@@ -1,0 +1,12 @@
+@import '@fontsource/barlow-condensed/latin-700.css';
+@import '@fontsource/atkinson-hyperlegible-next/latin-400.css';
+@import '@fontsource/atkinson-hyperlegible-next/latin-700.css';
+html, body, #game { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #283641; }
+#game { position: relative; isolation: isolate; }
+#district { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+.drive-pause, .drive-fallback { font: 1rem/1.4 system-ui, sans-serif; color: #fff0d4; background: #20333b; }
+.drive-pause { max-width: 20rem; border: 1px solid #dba975; padding: 1.4rem; }
+.drive-pause h2, .drive-fallback h1 { margin: 0 0 .9rem; }
+.drive-pause::backdrop { background: rgb(14 26 33 / 68%); }
+.drive-pause button, .drive-fallback button { border: 0; background: #ffce84; color: #182e35; padding: .7rem 1rem; margin: .2rem; cursor: pointer; font: inherit; }
+.drive-fallback { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(80vw, 26rem); padding: 1.5rem; }
