@@ -6,7 +6,7 @@ const keyboard: Record<string, ControlKey> = {
   KeyH: 'horn', KeyL: 'lights', KeyQ: 'indicator', KeyE: 'interact'
 }
 
-export function driveControls(active: () => boolean, menu: () => void) {
+export function driveControls(active: () => boolean, menu: () => void, useOnFoot: () => void) {
   const held = new Map<string, ControlKey>()
   let lights = false
   let indicator = false
@@ -19,6 +19,7 @@ export function driveControls(active: () => boolean, menu: () => void) {
     held.set(source, key)
     if (key === 'lights') lights = !lights
     if (key === 'indicator') indicator = !indicator
+    if (key === 'interact') useOnFoot()
   }
 
   window.addEventListener('keydown', event => {
@@ -41,6 +42,7 @@ export function driveControls(active: () => boolean, menu: () => void) {
         steer: Number(down.has('right')) - Number(down.has('left')), lights, indicator,
         horn: down.has('horn'), interact: down.has('interact') }
     },
+    release() { held.clear() },
     reset() { held.clear(); lights = false; indicator = false },
     dispose() { listeners.abort(); held.clear() }
   }

@@ -26,7 +26,7 @@ function symbol(parent:T.Group,kind:string,x:number,label:string){
 }
 export function makeMark(mark: Mark){
   const g=new T.Group()
-  const postX=Math.round(mark.x/36)*36-8.5-mark.x
+  const postX=mark.postOffset ?? Math.round(mark.x/36)*36-8.5-mark.x
   const {kind,label}=mark
   if(kind==='stop'||kind==='signal'){
     block(g,cream,0,.024,0,7.3,.025,.31)
@@ -42,6 +42,9 @@ export function makeMark(mark: Mark){
         globe.material=new T.MeshBasicMaterial({color:'#393833'})
       }
     }
+  }else if(kind==='pole'){
+    tube(g,dark,0,1.45,0,.085,2.9)
+    for(const y of [.65,1.30,1.95,2.60])tube(g,cream,0,y,0,.088,.23)
   }else if(kind==='limit')symbol(g,'limit',0,label||'40')
   else if(kind==='no-entry'){
     symbol(g,kind,0,'');g.rotation.y=-Math.PI/2
@@ -89,5 +92,6 @@ export function makeMark(mark: Mark){
   }
   bakePaint(g)
   g.position.set(mark.x,0,-mark.d)
+  g.rotation.y -= mark.heading ?? 0
   return g
 }

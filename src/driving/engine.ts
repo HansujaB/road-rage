@@ -35,7 +35,7 @@ class StreetDrive implements DriveEngine {
   private signalEpoch = 0
   private responseStart?: number
 
-  constructor(mission: Mission) {
+  constructor(mission: Mission, private readonly roadAllows = onRoad) {
     this.frame = {
       mission, x: -3.5, d: 0, heading: 0, speed: 0, time: 0, signal: 'red',
       lights: false, indicator: false, rain: mission === 3, alert: 0, target: starts[mission],
@@ -101,13 +101,13 @@ class StreetDrive implements DriveEngine {
     f.heading = radians(f.heading + clamp(input.steer, -1, 1) * Math.sign(this.momentum) *
       Math.min((f.rain ? 0.16 : 0.21) * Math.abs(this.momentum), f.rain ? 0.98 : 1.3) * dt)
     const dx = Math.sin(f.heading) * this.momentum * dt, dd = Math.cos(f.heading) * this.momentum * dt
-    if (onRoad(f.x + dx, f.d + dd)) {
+    if (this.roadAllows(f.x + dx, f.d + dd)) {
       f.x += dx; f.d += dd
       this.travelSinceEvent += Math.hypot(dx, dd)
     } else {
       if (Math.abs(this.momentum) > 4 && f.time - this.lastImpact > 2) this.impact('Kerb strike. Ease into the turn.', 12, false)
-      if (onRoad(f.x + dx, f.d)) f.x += dx
-      if (onRoad(f.x, f.d + dd)) f.d += dd
+      if (this.roadAllows(f.x + dx, f.d)) f.x += dx
+      if (this.roadAllows(f.x, f.d + dd)) f.d += dd
       this.momentum *= 0.85
     }
     f.speed = Math.abs(this.momentum)
@@ -176,7 +176,7 @@ class StreetDrive implements DriveEngine {
 
   private checkSpeed(dt: number) {
     const f = this.frame
-    if (f.mission === 1 && f.d < 8) return
+    if (f.mission === 1 && f.d < 78) return
     this.overspeed = f.speed > 40 / 3.6 + 0.18 ? this.overspeed + dt : 0
     if (this.overspeed > 0.5) {
       this.offence('speed', 'Over the posted 40. Slow before the limit sign.', 500, f.mission === 1 || f.mission === 2)
@@ -195,7 +195,8 @@ class StreetDrive implements DriveEngine {
       if (this.stage === 0) actors.push(actor('cut-in', 'bike', -7.2 + clamp(t, 0, 4), 20 + t * 3))
       if (this.stage < 2) {
         const tAuto = this.stage === 0 ? 0 : f.time - this.stageTime
-        actors.push(actor('lead', 'auto', -3.5, 69 + Math.max(0, tAuto - 6) * 4.6))
+        const approach = this.stage === 0 ? Math.max(0, 36 - f.d) * .96 : 0
+        actors.push(actor('lead', 'auto', -3.5, 69 - approach + Math.max(0, tAuto - 6) * 4.6))
       }
       actors.push(actor('bus', 'bus', -7.8, 114))
       if (this.stage === 2 && f.time - this.stageTime < 9) actors.push(actor('scooter', 'bike', -0.4, 139 - (f.time - this.stageTime) * 4, Math.PI))
@@ -209,7 +210,8 @@ class StreetDrive implements DriveEngine {
       }
     }
     if (f.mission === 4) {
-      actors.push(actor('checkpoint-officer', 'officer', -8.5, 45))
+      actors.push(actor(this.stage >= 2 ? 'checkpoint-proceed' : 'checkpoint-officer', 'officer', -8.5, 45))
+      actors.push(actor('diversion-officer', 'officer', -7.6, 111))
       if (this.stage === 1) actors.push(actor('siren', 'ambulance', -2.1, 17 + (f.time - this.stageTime) * 7.4))
       actors.push(actor('truck', 'truck', 0.75, 122))
       this.pedestrian(actors, 116, 91)
@@ -329,7 +331,7 @@ class StreetDrive implements DriveEngine {
       if (f.d > 120.5 && !this.crossingClear()) this.offence('crossing', 'Pedestrian still crossing. Delivery interrupted.', 500, true)
       else if (f.d > 126) {
         this.award('predict', 100, 'Crossing clear +100 XP')
-        this.next(-5, 173, 'Parcel desk', 'Pull up at the parcel desk and stop.')
+        this.next(-5, 143, 'Parcel desk', 'Pull up at the parcel desk and stop.')
       }
     } else if (this.stage === 3 && this.parked()) this.finish(true, 'Parcel delivered in one piece.')
   }
@@ -361,7 +363,7 @@ class StreetDrive implements DriveEngine {
     if (this.stage === 2 && f.x < -27 && f.d > 109) this.next(-39.5, 152, 'Emergency entrance', 'Watch for the stray animal. Stop by the hospital.')
     if (this.stage === 3 && this.parked()) {
       if (!f.lights) { this.say('Switch on dipped headlights in the rain.', 1); return }
-      this.finish(true, 'Your friend made it to the emergency entrance.')
+      this.finish(true, 'Niko made it to the emergency entrance.')
     }
   }
 
@@ -431,4 +433,4 @@ class StreetDrive implements DriveEngine {
   }
 }
 
-export function createDrive(mission: Mission): DriveEngine { return new StreetDrive(mission) }
+export function createDrive(mission: Mission, roadAllows = onRoad): DriveEngine { return new StreetDrive(mission, roadAllows) }

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createDrive } from './engine'
+import { chapterEngine, districtFrame, roadsideEncounter } from './chapter-road'
 import { events, onRoad, streetEventObjects } from './routes'
 import type { DriveEngine, DriveFrame, DriveInput, Mission } from './types'
 
@@ -56,8 +57,19 @@ function carefulDriver(f: DriveFrame): DriveInput {
 
 describe('Indian driving routes', () => {
   it.each([1, 2, 3, 4] as Mission[])('allows a careful driver to complete mission %i with no collisions or fines', mission => {
-    const engine = createDrive(mission)
-    walk(engine, 130, carefulDriver)
+    const engine = chapterEngine(mission)
+    const seen = new Set<number>()
+    expect(roadsideEncounter(engine.frame, seen)).toBeUndefined()
+    walk(engine, 130, frame => {
+      const encounter = roadsideEncounter(frame, seen)
+      if (encounter) seen.add(encounter.index)
+      const display = districtFrame(frame)
+      expect(onRoad(display.x, display.d)).toBe(true)
+      const input = carefulDriver(frame)
+      if (mission === 4 && !seen.has(3)) input.interact = false
+      return input
+    })
+    expect([...seen].sort()).toEqual(mission === 1 || mission === 4 ? [0,1,2,3] : [0,1])
     const f = engine.frame
     expect({ status: f.status, why: f.status === 'passed' ? '' : [f.objective, f.target.label, f.x, f.d, f.feedback] })
       .toEqual({ status: 'passed', why: '' })

@@ -1,5 +1,7 @@
 import { driveControls } from './controls'
 import { createDrive } from './engine'
+import { beginChapter, interactOnFoot, stepOnFoot, takeControl, usePrompt, type StagingFrame } from './campaign'
+import { chapterEngine, districtFrame, roadsideEncounter, type Encounter } from './chapter-road'
 import { canDrive, progressKey, readProgress, settleDrive } from './progress'
 import { roadSound } from './sound'
 import type { DriveEngine, Mission, Progress } from './types'
@@ -17,6 +19,9 @@ function launch() {
   let progress: Progress
   try { progress = readProgress(localStorage) } catch { progress = { completed: [], cash: 0, reputation: 0, xp: 0 } }
   let driving: DriveEngine | undefined
+  let stage: StagingFrame | undefined
+  let encounter: Encounter | undefined
+  const seen = new Set<number>()
   let paused = false
   let needsReport = false
   let lastTime = performance.now()
@@ -44,6 +49,8 @@ function launch() {
     paused = false
     settle()
     driving = undefined
+    stage = undefined
+    encounter = undefined
     controls.reset()
     sound.quiet()
     ui.menu(progress)
@@ -55,20 +62,48 @@ function launch() {
     canvas.focus({ preventScroll: true })
   }
   function pause() {
-    if (!driving || !needsReport) { leave(); return }
+    if (!driving || !stage || stage.phase === 'intro' || driving.frame.status !== 'driving') { leave(); return }
     paused = true
+    controls.release()
     sound.quiet()
     if (!pauseSheet.open) pauseSheet.showModal()
   }
-  function start(mission: Mission) {
+  function intro(mission: Mission) {
     if (!canDrive(mission, progress)) { leave(); return }
     controls.reset()
-    driving = createDrive(mission)
+    stage = beginChapter(mission)
+    driving = chapterEngine(mission)
+    encounter = undefined
+    seen.clear()
     paused = false
-    needsReport = true
+    needsReport = false
     lastTime = performance.now()
+    sound.quiet()
+  }
+  function start(mission: Mission) {
+    if (!stage || stage.mission !== mission || !driving) return
+    takeControl(stage)
     sound.start()
-    ui.hud(driving.frame)
+    ui.foot(stage, usePrompt(stage))
+    canvas.focus({ preventScroll: true })
+  }
+  function use() {
+    if (!stage || paused || encounter || !driving || driving.frame.status !== 'driving') return
+    interactOnFoot(stage)
+  }
+  function swap() {
+    if (!stage || stage.mission !== 5 || stage.phase !== 'driving' || !driving || driving.frame.speed >= .1 || paused) return
+    stage.lead = stage.lead === 'jason' ? 'lucia' : 'jason'
+    ui.hud(districtFrame(driving.frame), stage.lead)
+    canvas.focus({ preventScroll: true })
+  }
+  function resumeEncounter() {
+    if (!encounter || !driving || !stage) return
+    seen.add(encounter.index)
+    encounter = undefined
+    controls.release()
+    lastTime = performance.now()
+    ui.hud(districtFrame(driving.frame), stage.lead)
     canvas.focus({ preventScroll: true })
   }
 
@@ -76,11 +111,14 @@ function launch() {
   pauseSheet.querySelector('[data-leave]')!.addEventListener('click', leave)
   audioButton.addEventListener('click', mute)
   pauseSheet.addEventListener('cancel', event => { event.preventDefault(); resume() })
-  const controls = driveControls(() => Boolean(driving && needsReport && !paused), pause)
-  const ui = createDriveUI(hud, { start, menu: pause, control: controls.touch })
+  const controls = driveControls(() => Boolean(driving?.frame.status === 'driving' && stage && stage.phase !== 'intro' && !encounter && !paused), pause, use)
+  const ui = createDriveUI(hud, { intro, start, use, swap, menu: pause, control: controls.touch })
   window.addEventListener('keydown', event => {
     if (event.repeat || event.metaKey || event.altKey || event.ctrlKey) return
-    if (event.code === 'Escape' && !driving && !pauseSheet.open) leave()
+    if (event.code === 'Escape' && !event.defaultPrevented && !pauseSheet.open) {
+      if (encounter) pause()
+      else if (!driving || stage?.phase === 'intro' || driving.frame.status !== 'driving') leave()
+    }
     if (event.code === 'KeyM') mute()
   }, { signal: listeners.signal })
   document.addEventListener('visibilitychange', () => {
@@ -92,21 +130,38 @@ function launch() {
     const elapsed = Math.min(.2, Math.max(0, (now - lastTime) / 1000))
     lastTime = now
     if (!document.hidden) {
-      if (driving && needsReport && !paused) {
+      if (driving && stage && stage.phase !== 'driving' && !paused) {
+        stepOnFoot(stage, elapsed, controls.read())
+        if (stage.seat === 1) {
+          controls.reset()
+          needsReport = true
+          ui.hud(districtFrame(driving.frame), stage.lead)
+        } else if (stage.phase !== 'intro') {
+          ui.foot(stage, usePrompt(stage))
+        }
+      } else if (driving && stage && needsReport && !paused && !encounter) {
         const input = controls.read()
+        if (stage.mission === 4 && !seen.has(3)) input.interact = false
         driving.step(elapsed, input)
         sound.update(driving.frame, input)
         if (driving.frame.status !== 'driving') {
           sound.quiet()
           const payout = settle()
           ui.report(driving.frame, progress, payout)
-        } else if (now - lastHud >= 70) {
-          ui.hud(driving.frame)
-          lastHud = now
+        } else {
+          encounter = roadsideEncounter(driving.frame, seen)
+          if (encounter) {
+            controls.release()
+            sound.quiet()
+            ui.encounter(stage.mission, encounter.index, resumeEncounter)
+          } else if (now - lastHud >= 70) {
+            ui.hud(districtFrame(driving.frame), stage.lead)
+            lastHud = now
+          }
         }
       }
       if (!driving) preview.frame.time += elapsed
-      world.render(driving?.frame ?? preview.frame, !driving)
+      world.render(driving ? districtFrame(driving.frame) : preview.frame, !driving, stage, encounter?.focus)
     }
     raf = requestAnimationFrame(tick)
   }

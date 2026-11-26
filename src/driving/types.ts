@@ -17,6 +17,8 @@ export interface Actor extends RoadPoint {
 export interface Mark extends RoadPoint {
   kind: string
   label?: string
+  heading?: number
+  postOffset?: number
 }
 
 export interface DriveInput {
