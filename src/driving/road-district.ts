@@ -8,6 +8,7 @@ import { dressFerry } from '../world/ferry'
 import { bakePaint, block, lettering, oval, rod, tube } from './road-art'
 import { actorModel } from './road-models'
 import { makeAsphalt } from './asphalt'
+import { lastDistrictJunction, licenceRoad } from './routes'
 
 const stone='#b69d94',trim='#f3e4c6',dark='#34424c',glass='#54757e'
 function shop(g:T.Group,x:number,d:number,side:number,index:number){
@@ -121,46 +122,57 @@ function oldWaterfront(scene:T.Scene){
   lettering(ferry,'VICE CITY FERRY','',0,1.1,2.54,7,.6,0,'#d97769')
   return ferry
 }
+function districtBlock(sector:number){
+  const street=new T.Group()
+  const center=30
+  // Individual curb stones leave the full width of each joining road clear.
+  for(const road of [-36,0,36])for(const side of [-1,1]){
+    block(street,stone,road+side*10.28,.05,-center,2.56,.22,42)
+    for(let d=center-20;d<=center+20;d+=2)
+      block(street,Math.round((d+1)/2)%2?'#b8a995':'#536066',road+side*9.02,.12,-d,.15,.24,1.98)
+    streetLamp(street,road+side*9.68,center+side*12,side)
+  }
+  for(const road of [-36,0,36])for(let d=center-16;d<=center+16;d+=8){
+    block(street,'#dbca9d',road,.012,-d,.12,.018,3.7)
+  }
+  // Reflective markers and broken parking-lane lines give the eye a nearby scale reference.
+  for(const road of [-36,0,36])for(const side of [-1,1]){
+    for(let d=center-18;d<=center+18;d+=4.5){
+      block(street,'#bcb9ab',road+side*5.85,.007,-d,.105,.012,1.42)
+      block(street,'#dbd0a9',road+side*5.85,.024,-d-.90,.14,.042,.15)
+    }
+  }
+  for(const divider of [-18,18])for(const side of [-1,1])
+    block(street,stone,divider,.05,-center+side*19.92,15.5,.22,2.15)
+  for(let slot=0;slot<4;slot++){
+    const d=center-14.8+slot*9.7
+    if(sector>0){
+      shop(street,18.3,d,1,sector*3+slot)
+      if(sector%2 || slot<2)shop(street,-18.3,d,-1,sector*4+slot+2)
+    }
+    shop(street,52.1,d,1,sector*4+slot+1)
+    if(sector%2===1 || slot===3)plant(street,-48.5,d)
+  }
+  teaCart(street,11,center+6)
+  plant(street,10.8,center-12)
+  plant(street,-25.65,center-7)
+  return bakePaint(street)!
+}
+
 export function makeDistrict(scene:T.Scene){
   const ferry=oldWaterfront(scene)
   const street=new T.Group();scene.add(street)
-  block(street,'#776f72',3,-.49,-114,108,.72,280)
+  block(street,'#776f72',3,-.49,6-lastDistrictJunction/2,108,.72,lastDistrictJunction+40)
   street.add(makeAsphalt())
-  // Individual curb stones leave the full width of each joining road clear.
-  for(let sector=0;sector<4;sector++){
-    const center=sector*60+30
-    for(const road of [-36,0,36])for(const side of [-1,1]){
-      block(street,stone,road+side*10.28,.05,-center,2.56,.22,42)
-      for(let d=center-20;d<=center+20;d+=2)
-        block(street,Math.round((d+1)/2)%2?'#b8a995':'#536066',road+side*9.02,.12,-d,.15,.24,1.98)
-      streetLamp(street,road+side*9.68,center+side*12,side)
-    }
-    for(const road of [-36,0,36])for(let d=center-16;d<=center+16;d+=8){
-      block(street,'#dbca9d',road,.012,-d,.12,.018,3.7)
-    }
-    // Reflective markers and broken parking-lane lines give the eye a nearby scale reference.
-    for(const road of [-36,0,36])for(const side of [-1,1]){
-      for(let d=center-18;d<=center+18;d+=4.5){
-        block(street,'#bcb9ab',road+side*5.85,.007,-d,.105,.012,1.42)
-        block(street,'#dbd0a9',road+side*5.85,.024,-d-.90,.14,.042,.15)
-      }
-    }
-    for(const divider of [-18,18])for(const side of [-1,1])
-      block(street,stone,divider,.05,-center+side*19.92,15.5,.22,2.15)
-    for(let slot=0;slot<4;slot++){
-      const d=center-14.8+slot*9.7
-      if(sector>0){
-        shop(street,18.3,d,1,sector*3+slot)
-        if(sector%2 || slot<2)shop(street,-18.3,d,-1,sector*4+slot+2)
-      }
-      shop(street,52.1,d,1,sector*4+slot+1)
-      if(sector%2===1 || slot===3)plant(street,-48.5,d)
-    }
-    teaCart(street,11,center+6)
-    plant(street,10.8,center-12)
-    plant(street,-25.65,center-7)
+  // Each block has its own bounds for frustum culling; its copies share one baked mesh.
+  const blocks=[0,1,2,3].map(districtBlock)
+  for(let sector=0;sector<lastDistrictJunction/60;sector++){
+    const style=sector===0?0:1+(sector-1)%3
+    const row=blocks[style].clone()
+    row.position.z=-sector*60
+    scene.add(row)
   }
-  for(let d=0;d<=240;d+=60)for(const median of [-18,18]){
+  for(let d=0;d<=lastDistrictJunction;d+=60)for(const median of [-18,18]){
     for(let x=median-6.75;x<=median+6.75;x+=4.5)for(const side of [-1,1])
       block(street,'#bcb9ab',x,.007,-d+side*5.85,1.42,.012,.105)
   }
@@ -168,13 +180,13 @@ export function makeDistrict(scene:T.Scene){
   const hotelBlock=new T.Group();hotelBlock.add(hotels);hotels.position.set(16,0,32)
   hotelBlock.position.set(-17.6,0,-30);hotelBlock.rotation.y=Math.PI/2;hotelBlock.scale.set(.65,.91,.82);scene.add(hotelBlock)
   // Water's edge extends beyond the original district as the road network grows.
-  block(street,'#617e88',-102,-.56,-117,108,.26,311)
-  for(let d=-12;d<253;d+=12){
+  block(street,'#617e88',-102,-.56,3-lastDistrictJunction/2,108,.26,lastDistrictJunction+71)
+  for(let d=-12;d<lastDistrictJunction+13;d+=12){
     block(street,trim,-47.6,.46,-d,.22,.34,11.9)
     block(street,stone,-47.6,.57,-d,.40,1.13,.43)
   }
   lettering(street,'चाय • CHAI','WATERFRONT TEA HOUSE',13.8,3.62,-95,5.3,1.12,-Math.PI/2,'#b36752')
-  lettering(street,'शर्मा मोटर्स','SHARMA MOTORS',14.85,4.05,-155,5.55,1.2,-Math.PI/2,'#35645e')
+  lettering(street,'मोटर वर्क्स','MOTOR WORKS',-14.85,4.05,-(licenceRoad.workshop-2),5.55,1.2,Math.PI/2,'#35645e')
   lettering(street,'दवा • PHARMACY','OPEN 24 HOURS',-14.9,4.05,-200,5.3,1.16,Math.PI/2,'#457b71')
   const cab=actorModel('taxi','taxi-stand')
   cab.position.set(10.55,.13,-18);cab.rotation.y=.035;scene.add(cab)

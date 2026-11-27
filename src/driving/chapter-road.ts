@@ -1,5 +1,5 @@
 import { createDrive } from './engine'
-import { districtPoint, onRoad } from './routes'
+import { districtPoint, lastDistrictJunction, onRoad } from './routes'
 import type { DriveFrame, Mission, RoadPoint } from './types'
 
 export function chapterEngine(mission: Mission) {
@@ -15,7 +15,7 @@ export function districtFrame(f: DriveFrame): DriveFrame {
     ...f, ...districtPoint(f.mission, f), heading: f.heading + Math.PI,
     target: { ...f.target, ...districtPoint(f.mission, f.target) },
     actors: f.actors.map(a => ({ ...a, ...districtPoint(f.mission, a), heading: a.heading + Math.PI }))
-      .filter(a => a.d >= -12 && a.d < 249 && Math.abs(a.x) < 46),
+      .filter(a => a.d >= -12 && a.d < lastDistrictJunction + 9 && Math.abs(a.x) < 46),
     marks: f.marks.map(m => ({
       ...m, ...districtPoint(f.mission, m), heading: Math.PI,
       postOffset: Math.round(m.x / 36) * 36 - 8.5 - m.x

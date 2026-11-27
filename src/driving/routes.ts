@@ -9,9 +9,12 @@ const mark = (kind: Mark['kind'], x: number, d: number, label?: string): Mark =>
 export const actor = (id: string, kind: Actor['kind'], x: number, d: number, heading = 0): Actor => ({ id, kind, x, d, heading })
 
 export const parkingBay = { halfWidth: 1.35, halfLength: 2.56 }
+// The last cross street is one block beyond the northern workshop.
+export const lastDistrictJunction = 960
 export const checkpointBay = target(-6.5, 46, 'Police checkpoint')
 export const cityLimitKmh = 40
-const limitStart = { 1: 78, 2: 9 } as const
+export const licenceRoad = { stop: 174, signal: 353, noEntry: 480, limit: 615, crossing: 755, workshop: 867 } as const
+const limitStart = { 1: licenceRoad.limit, 2: 9 } as const
 
 export function activeSpeedLimit(mission: Mission, localD: number) {
   if ((mission === 1 || mission === 2) && localD < limitStart[mission]) return undefined
@@ -25,7 +28,7 @@ export function inCheckpointBay(car: { x: number; d: number }) {
 }
 
 export const starts = {
-  1: target(-3.5, 30, 'Stop line'),
+  1: target(-3.5, licenceRoad.stop, 'Stop line'),
   2: target(-3.5, 35, 'Market traffic'),
   3: target(-3.5, 54, 'Monsoon diversion'),
   4: checkpointBay,
@@ -36,9 +39,9 @@ export function routeMarks(mission: Mission): Mark[] {
   switch (mission) {
     case 1:
       return [
-        mark('limit', -7.7, limitStart[1], String(cityLimitKmh)), mark('stop', -3.5, 30, 'STOP'),
-        mark('signal', -3.5, 52), mark('no-entry', 10, 60),
-        mark('crossing', -3.5, 104), mark('workshop', -6, 147, 'MOTOR WORKS'),
+        mark('limit', -7.7, licenceRoad.limit, String(cityLimitKmh)), mark('stop', -3.5, licenceRoad.stop, 'STOP'),
+        mark('signal', -3.5, licenceRoad.signal), mark('no-entry', 10, licenceRoad.noEntry),
+        mark('crossing', -3.5, licenceRoad.crossing), mark('workshop', -6, licenceRoad.workshop, 'MOTOR WORKS'),
       ]
     case 2:
       return [mark('limit', -7.7, limitStart[2], String(cityLimitKmh)), mark('pole', -7.8, 55), mark('crossing', -3.5, 123), mark('delivery', -6, 143, 'PARCEL DESK'), mark('workshop', 6, 0, 'MOTOR WORKS')]
@@ -54,18 +57,18 @@ export function routeMarks(mission: Mission): Mark[] {
         mark('parking', -6, 153, 'PARKING'),
       ]
     case 5:
-      return [mark('workshop', -6, 147, 'MOTOR WORKS'), mark('hospital', -39.5, 152, 'EMERGENCY')]
+      return [mark('workshop', -6, licenceRoad.workshop, 'MOTOR WORKS'), mark('hospital', -39.5, 152, 'EMERGENCY')]
   }
 }
 
 export function onRoad(x: number, d: number): boolean {
-  if (x < -44 || x > 44 || d < -10 || d > 245) return false
+  if (x < -44 || x > 44 || d < -10 || d > lastDistrictJunction + 5) return false
   return Math.abs(x - Math.round(x / 36) * 36) <= 8 || Math.abs(d - Math.round(d / 60) * 60) <= 7
 }
 
 // The same transform converts chapter-local positions to the district and back.
 export function districtPoint(mission: Mission, point: RoadPoint): RoadPoint {
-  if (mission === 2) return { x: -point.x, d: 147 - point.d }
+  if (mission === 2) return { x: -point.x, d: licenceRoad.workshop - point.d }
   if (mission === 4) return { x: -36 - point.x, d: 152 - point.d }
   return point
 }
@@ -79,30 +82,42 @@ const kerbside = [
   actor('parked-marina-coupe', 'coupe', -28.55, 171, Math.PI),
   actor('parked-east-cab', 'taxi', 28.55, 35),
   actor('parked-east-estate', 'estate', 43.45, 100, Math.PI),
+  actor('parked-coral-coupe', 'coupe', -7.45, 323),
+  actor('parked-palm-taxi', 'taxi', 7.45, 451, Math.PI),
+  actor('parked-boardwalk-estate', 'estate', -7.45, 578),
+  actor('parked-north-quay', 'car', 7.45, 697, Math.PI),
+  actor('parked-arcade-coupe', 'coupe', -7.45, 815),
 ]
 
 const avenueTraffic = [['coupe', 28], ['auto', 95], ['estate', 170], ['car', 237]] as const
 
 export function cityTraffic(mission: Mission, time: number): Actor[] {
   // Vehicles on a given lane share a pace and respawn beyond the far end of the district.
-  const north = (pace: number, offset: number) => -24 + (time * pace + offset) % 290
-  const south = (pace: number, offset: number) => 266 - (time * pace + offset) % 290
+  const trafficLoop = lastDistrictJunction + 50
+  const north = (pace: number, offset: number) => -24 + (time * pace + offset) % trafficLoop
+  const south = (pace: number, offset: number) => lastDistrictJunction + 26 - (time * pace + offset) % trafficLoop
   const southboundChapter = mission === 2 || mission === 4
   const road = mission === 4 ? -36 : 0
   const cars = [
     ...kerbside,
     actor('east-cab', 'taxi', 32.5, north(5.7, 44)),
     actor('east-estate', 'estate', 32.5, north(5.7, 153)),
-    actor('east-scooter', 'bike', 39.5, south(6, 118), Math.PI),
-    actor('east-coupe', 'coupe', 39.5, south(6, 222), Math.PI),
+    actor('east-scooter', 'bike', 39.5, south(6, lastDistrictJunction - 240 + 118), Math.PI),
+    actor('east-coupe', 'coupe', 39.5, south(6, lastDistrictJunction - 240 + 222), Math.PI),
   ]
   for (const [index, [kind, offset]] of avenueTraffic.entries()) {
     // During the flood, the last two cars south of the closure clear the road.
     // Through traffic continues on the east avenue throughout the diversion.
-    const d = mission === 3 ? 43 - 32 * index - time * 5.5
-      : southboundChapter ? north(6, offset) : south(6, offset)
-    if (d < -20 || d > 262) continue
-    cars.push(actor('avenue-' + kind, kind, road + (southboundChapter ? -3.5 : 3.5), d, southboundChapter ? 0 : Math.PI))
+    const sections = mission === 3 ? 1 : 4
+    for (let section = 0; section < sections; section++) {
+      const blockOffset = section * 240
+      const d = mission === 3 ? 43 - 32 * index - time * 5.5
+        : southboundChapter ? north(6, offset + blockOffset)
+        : south(6, lastDistrictJunction - 240 + offset - blockOffset)
+      if (d < -20 || d > lastDistrictJunction + 22) continue
+      const id = 'avenue-' + kind + (section ? '-' + section : '')
+      cars.push(actor(id, kind, road + (southboundChapter ? -3.5 : 3.5), d, southboundChapter ? 0 : Math.PI))
+    }
   }
   if (!southboundChapter) return cars
   return cars.map(car => ({ ...car, ...districtPoint(mission, car), heading: car.heading - Math.PI }))

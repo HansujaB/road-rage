@@ -89,7 +89,6 @@ async function leaveHomeAndBoard(page: Page, { home, touch = false, capture = fa
 // Drive with the keyboard and the same speedometer, signal and distance cues as the player.
 async function finishFirstRoute(page: Page) {
   let pedal = ''
-  let waitingOnRed = false
   let clearedToEnter = false
   let crossingWait = 0
   const held = async (next: string) => {
@@ -114,19 +113,19 @@ async function finishFirstRoute(page: Page) {
       }
       const distance = Number(state.target.match(/(\d+) m$/)?.[1] ?? '100')
       const signalLine = state.target.includes('Traffic signal') && distance <= 7
-      if (signalLine && state.speed === 0 && state.target.includes('red')) waitingOnRed = true
-      if (waitingOnRed && state.target.includes('green')) clearedToEnter = true
+      if (signalLine && state.target.includes('green')) clearedToEnter = true
       const crossing = state.target.includes('Zebra crossing') && distance <= 30
-      const yielding = crossing && distance <= 7 && crossingWait < 2000
+      const yielding = crossing && distance <= 7 && crossingWait < 6500
       if (yielding && state.speed === 0) crossingWait += 150
       const stop = (state.target.includes('Stop line') && distance <= 7) ||
         (signalLine && !clearedToEnter) || yielding || (state.target.includes('Motor Works') && distance <= 5)
-      const cruise = crossing ? 7 : 12
+      const cruise = distance > 30 ? 39 : crossing ? 7 : 12
       if (stop) await held(state.speed > 0 || pedal === 's' ? 's' : '')
+      else if (cruise === 39) await held('w')
       else if (state.speed > cruise + 2) await held('s')
       else if (state.speed < cruise - 2) await held('w')
       else if (state.speed >= cruise || pedal === 's') await held('')
-      await page.clock.fastForward(150)
+      await page.clock.fastForward(distance > 35 ? 350 : 150)
     }
   } finally { await held('') }
   await expect(page.getByRole('heading', { name: 'Mission passed' })).toBeVisible()

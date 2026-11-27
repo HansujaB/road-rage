@@ -1,4 +1,5 @@
 import type { DriveFrame, RoadPoint } from './types'
+import { districtPoint } from './routes'
 
 const hospitalRoute: RoadPoint[] = [
   { x: -3.5, d: 0 }, { x: -3.5, d: 60 }, { x: -39.5, d: 60 }, { x: -39.5, d: 152 }
@@ -53,7 +54,7 @@ export function roadGuidance(f: DriveFrame, previous?: RoadPoint): RoadGuidance 
   }
 
   const roadX = f.mission === 4 ? -36 : 0
-  const startD = f.mission === 1 ? 0 : f.mission === 2 ? 147 : 152
+  const startD = districtPoint(f.mission, { x: 0, d: 0 }).d
   const route = [{ x: roadX - 3.5 * sign, d: startD }, f.target]
   let warning = ''
   if (Math.abs(f.x - roadX) > 8) {

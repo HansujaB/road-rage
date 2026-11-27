@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { chapterEngine, districtFrame } from './chapter-road'
 import { roadGuidance } from './navigation'
-import { onRoad } from './routes'
+import { lastDistrictJunction, licenceRoad, onRoad } from './routes'
 import type { DriveFrame, Mission } from './types'
 
 const start = (m: Mission) => districtFrame(chapterEngine(m).frame)
@@ -17,6 +17,17 @@ function hospital() {
 }
 
 describe('road guidance', () => {
+  it('connects the full learner route to the delivery departure at Motor Works', () => {
+    const destination = start(1).marks.find(m => m.kind === 'workshop')!
+    const departure = start(2)
+    expect(departure.marks.find(m => m.kind === 'workshop')).toMatchObject({ x: destination.x, d: destination.d })
+    expect(departure.d).toBe(licenceRoad.workshop)
+    expect(roadGuidance(departure).route[0].d).toBe(destination.d)
+    expect(departure.actors.find(a => a.id === 'lead')).toBeDefined()
+    for (let d = 0; d <= destination.d; d++) expect(onRoad(-3.5, d)).toBe(true)
+    expect(onRoad(-3.5, lastDistrictJunction + 10)).toBe(false)
+  })
+
   it('draws the hospital road through the signed diversion and around floodwater', () => {
     const { route, warning } = roadGuidance(start(3))
     expect(warning).toBe('')

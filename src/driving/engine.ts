@@ -1,7 +1,7 @@
 import type { DriveEngine, DriveFrame, DriveInput, Mission, MissionCheckpoint } from './types'
-import { activeSpeedLimit, actor, checkpointBay, cityTraffic, eventNames, events, inCheckpointBay, onRoad, routeMarks, starts, streetEventObjects, target } from './routes'
+import { activeSpeedLimit, actor, checkpointBay, cityTraffic, eventNames, events, inCheckpointBay, licenceRoad, onRoad, routeMarks, starts, streetEventObjects, target } from './routes'
 import type { Actor, StreetEvent } from './routes'
-import { fastbackHalfLength, fastbackHalfWidth, maxDriveFrameSeconds, parkingLock, speedometerKmh } from './handling'
+import { fastbackHalfLength, fastbackHalfWidth, learnerClockRate, learnerCruiseSpeed, maxDriveFrameSeconds, parkingLock, speedometerKmh } from './handling'
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 const radians = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
@@ -20,10 +20,20 @@ const objectives = {
 // an objective while reversing or approaching from a side street.
 type RestartPoint = readonly [name: string, x: number, d: number]
 const firstApproach: Partial<Record<Mission, RestartPoint>> = {
-  1: ['STOP sign approach', -3.5, 14],
+  1: ['STOP sign approach', -3.5, licenceRoad.stop - 22],
   2: ['Market approach', -3.5, 10],
   3: ['Rainy waterfront', -3.5, 13],
   4: ['Police checkpoint approach', -3.5, 27],
+}
+
+// Careers saved on the original 147 m route use the same stages and rewards.
+// Move their safe restart and destination together while retaining lesson history.
+function migrateLicenceCheckpoint(saved: MissionCheckpoint): MissionCheckpoint {
+  if (saved.frame.mission !== 1 || saved.frame.target.d > 147) return saved
+  const { stop, signal, crossing, workshop } = licenceRoad
+  const restart = [saved.frame.d === 0 ? 0 : stop - 22, stop - 4, signal - 22, signal + 1, crossing + 5]
+  const goals = [stop, signal, signal, crossing, workshop]
+  return { ...saved, frame: { ...saved.frame, d: restart[saved.stage], target: { ...saved.frame.target, d: goals[saved.stage] } } }
 }
 
 class StreetDrive implements DriveEngine {
@@ -83,6 +93,7 @@ class StreetDrive implements DriveEngine {
 
   restoreCheckpoint(saved: MissionCheckpoint) {
     if (saved.frame.mission !== this.frame.mission || this.frame.mission === 5) return false
+    saved = migrateLicenceCheckpoint(saved)
     this.savedCheckpoint = saved
     this.approaching = saved.stage === 0 && saved.frame.d === 0 ? firstApproach[this.frame.mission] : undefined
     Object.assign(this.frame, structuredClone(saved.frame))
@@ -107,9 +118,10 @@ class StreetDrive implements DriveEngine {
     if (!Number.isFinite(dt) || dt <= 0 || this.frame.status !== 'driving') return
     let remaining = Math.min(dt, maxDriveFrameSeconds)
     while (remaining > 0.000001 && this.frame.status === 'driving') {
-      const slice = Math.min(remaining, 1 / 30)
+      const rate = this.frame.mission === 1 ? learnerClockRate(this.frame.speed) : 1
+      const slice = Math.min(remaining * rate, 1 / 30)
       this.tick(slice, input)
-      remaining -= slice
+      remaining -= slice / rate
     }
   }
 
@@ -166,6 +178,7 @@ class StreetDrive implements DriveEngine {
       this.momentum = Math.sign(this.momentum) * Math.max(0, Math.abs(this.momentum) - resistance)
     }
     if (gas && this.momentum > 0) this.momentum -= this.momentum * this.momentum * 0.008 * dt
+    if (f.mission === 1) this.momentum = Math.min(this.momentum, learnerCruiseSpeed)
     const curvature = f.rain ? .16 + .13 * lock : .21 + .10 * lock
     const yawLimit = f.rain ? .98 + .30 * lock : 1.3 + .10 * lock
     f.heading = radians(f.heading + steer * Math.sign(this.momentum) *
@@ -260,7 +273,7 @@ class StreetDrive implements DriveEngine {
     const cycle = (f.time - this.signalEpoch) % 15
     f.signal = cycle < 5 ? 'red' : cycle < 12.5 ? 'green' : 'amber'
     if (f.mission === 1 && this.stage < 2) f.signal = 'red'
-    if (f.mission === 1) this.pedestrian(actors, 104, 76)
+    if (f.mission === 1) this.pedestrian(actors, licenceRoad.crossing, licenceRoad.crossing - 40)
     if (f.mission === 2) {
       if (this.stage < 2) {
         const tAuto = this.stage === 0 ? 0 : f.time - this.stageTime
@@ -359,41 +372,46 @@ class StreetDrive implements DriveEngine {
 
   private licence(dt: number) {
     const f = this.frame
-    if (Math.abs(f.d - 60) < 7 && f.x > 9) { this.offence('noentry', 'No entry from this end. Patrol recorded the turn.', 500, true); return }
+    if (Math.abs(f.d - licenceRoad.noEntry) < 7 && f.x > 9) { this.offence('noentry', 'No entry from this end. Patrol recorded the turn.', 500, true); return }
     switch (this.stage) {
       case 0:
-        if (f.d >= 21 && f.d <= 29 && Math.abs(f.x + 3.5) < 4.1 && f.speed < 0.3) this.stoppedFor += dt
+        if (f.d >= licenceRoad.stop - 9 && f.d <= licenceRoad.stop - 1 && Math.abs(f.x + 3.5) < 4.1 && f.speed < 0.3) this.stoppedFor += dt
         else this.stoppedFor = 0
         if (this.stoppedFor > 0.3) {
           this.award('stop', 50)
-          this.next(-3.5, 52, 'Traffic signal', 'Stop behind the signal line. Go when green and clear.', ['STOP sign cleared', -3.5, 26])
-        } else if (f.d > 29.3) this.offence('stop', 'Missed STOP. Stop with the bonnet behind the line.', 500, true)
+          this.next(-3.5, licenceRoad.signal, 'Traffic signal', 'Stop behind the signal line. Go when green and clear.', ['STOP sign cleared', -3.5, licenceRoad.stop - 4])
+        } else if (f.d > licenceRoad.stop - .7) this.offence('stop', 'Missed STOP. Stop with the bonnet behind the line.', 500, true)
         break
       case 1:
-        if (f.d > 50.45) { this.offence('red', 'Red light. Stop before the white line.', 500, true); break }
-        if (f.d > 35) {
+        if (f.d > licenceRoad.signal - 1.55) { this.offence('red', 'Red light. Stop before the white line.', 500, true); break }
+        if (f.d > licenceRoad.signal - 22) {
           this.signalEpoch = f.time
-          this.next(-3.5, 52, 'Traffic signal', 'Wait for green. Check the junction before proceeding.', ['Traffic signal approach', -3.5, 36])
+          this.next(-3.5, licenceRoad.signal, 'Traffic signal', 'Wait for green. Check the junction before proceeding.', ['Traffic signal approach', -3.5, licenceRoad.signal - 22])
         }
         break
       case 2:
-        if (f.d > 50.45) {
+        if (f.d > licenceRoad.signal - 1.55) {
           if (f.signal === 'red' || Math.abs(f.x) >= 8) this.offence('red', 'Red light. Stop before the white line.', 500, true)
           else {
             this.award('signal', 75)
-            this.next(-3.5, 104, 'Zebra crossing', 'Continue straight. Give way at the zebra crossing.', ['Junction cleared', -3.5, 53])
+            this.next(-3.5, licenceRoad.crossing, 'Zebra crossing', 'Continue straight. Give way at the zebra crossing.', ['Junction cleared', -3.5, licenceRoad.signal + 1])
           }
         }
         break
       case 3: {
+        const savedD = this.savedCheckpoint?.frame.d ?? 0
+        if (f.d >= licenceRoad.limit + 4 && savedD < licenceRoad.limit + 4)
+          this.saveCheckpoint(['Speed limit sign cleared', -3.5, licenceRoad.limit + 4])
+        else if (f.d >= licenceRoad.noEntry + 4 && savedD < licenceRoad.noEntry + 4)
+          this.saveCheckpoint(['Side street cleared', -3.5, licenceRoad.noEntry + 4])
         const walker = f.actors.find(a => a.id === 'crossing-person')!
         const laneClear = walker.x > f.x + fastbackHalfWidth + pedestrianRadius
-        if (f.d > 101 && f.d <= 106.5) {
+        if (f.d > licenceRoad.crossing - 3 && f.d <= licenceRoad.crossing + 2.5) {
           f.objective = laneClear ? 'Your lane is clear. Continue to Motor Works.' : 'Give the pedestrian room to cross.'
         }
-        if (f.d > 106.5) {
+        if (f.d > licenceRoad.crossing + 2.5) {
           if (laneClear) this.award('cross', 100)
-          this.next(-5, 147, 'Motor Works', 'Park by the mechanic’s shop.', ['Zebra crossing cleared', -3.5, 109])
+          this.next(-5, licenceRoad.workshop, 'Motor Works', 'Park by the mechanic’s shop.', ['Zebra crossing cleared', -3.5, licenceRoad.crossing + 5])
         }
         break
       }
@@ -557,7 +575,7 @@ class StreetDrive implements DriveEngine {
     if (e.kind === 'phone' && input.interact && f.speed > 1) this.offence('phone-' + e.d, 'Phone distraction. Keep your eyes up.', 300)
     if (e.age > 25 || (e.age > 3 && away > 46)) {
       this.event = undefined; this.travelSinceEvent = 0; this.contacts.delete('event-road')
-      f.marks = routeMarks(5); f.target = target(-6, 147, 'Motor Works')
+      f.marks = routeMarks(5); f.target = target(-6, licenceRoad.workshop, 'Motor Works')
     }
   }
 }

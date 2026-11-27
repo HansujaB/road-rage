@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createDrive } from './engine'
 import { chapterEngine, districtFrame, roadsideEncounter } from './chapter-road'
-import { events, onRoad, streetEventObjects } from './routes'
+import { events, licenceRoad, onRoad, streetEventObjects } from './routes'
 import type { DriveEngine, DriveFrame, DriveInput, Mission } from './types'
 
 const idle: DriveInput = { throttle: 0, brake: 0, steer: 0, lights: false, indicator: false, horn: false, interact: false }
@@ -14,12 +14,12 @@ function walk(engine: DriveEngine, seconds: number, input: (f: DriveFrame) => Dr
 /** Drive each authored route with the exact wheel, pedals and switches available to a player. */
 function carefulDriver(f: DriveFrame): DriveInput {
   let { x, d } = f.target
-  let cruise = 4.2
+  let cruise = f.mission === 1 ? 8.5 : 4.2
   const near = (goal: number) => Math.max(0, Math.min(cruise, (goal - f.d) * 1.25))
   const pedestrian = f.actors.find(a => a.id === 'crossing-person')
   switch (f.target.label) {
-    case 'Stop line': cruise = near(26.5); break
-    case 'Traffic signal': if (f.signal !== 'green' && f.d < 50.5) cruise = near(48.5); break
+    case 'Stop line': cruise = near(d - 3.5); break
+    case 'Traffic signal': if (f.signal !== 'green' && f.d < d - 1.5) cruise = near(d - 3.5); break
     case 'Zebra crossing':
     case 'Market crossing':
     case 'Officer’s diversion':
@@ -56,6 +56,25 @@ function carefulDriver(f: DriveFrame): DriveInput {
 }
 
 describe('Indian driving routes', () => {
+  it.each([
+    [0, 0, 30, 0, licenceRoad.stop],
+    [0, 14, 30, licenceRoad.stop - 22, licenceRoad.stop],
+    [1, 26, 52, licenceRoad.stop - 4, licenceRoad.signal],
+    [2, 36, 52, licenceRoad.signal - 22, licenceRoad.signal],
+    [3, 53, 104, licenceRoad.signal + 1, licenceRoad.crossing],
+    [4, 109, 147, licenceRoad.crossing + 5, licenceRoad.workshop],
+  ])('moves an old licence checkpoint from stage %i at %i m onto the extended route', (stage, d, oldTarget, restart, goal) => {
+    const engine = createDrive(1)
+    const old = structuredClone(engine.sectionCheckpoint!)
+    old.stage = stage
+    Object.assign(old.frame, { d, xp: 125 })
+    old.frame.target.d = oldTarget
+    expect(engine.restoreCheckpoint(old)).toBe(true)
+    expect(engine.frame).toMatchObject({ d: restart, target: { d: goal }, xp: 125 })
+    expect(engine.sectionCheckpoint?.stage).toBe(stage)
+    expect(old.frame.d).toBe(d)
+  })
+
   it('shows the two delivery lessons at their own objectives, once each', () => {
     const f = chapterEngine(2).frame
     f.time = 5
@@ -145,6 +164,7 @@ describe('Indian driving routes', () => {
   it('records a missed stop and shows the patrol before ending the attempt', () => {
     const engine = createDrive(1)
     const ignoreSigns = (f: DriveFrame) => ({ ...idle, throttle: f.speed < 6 ? 1 : 0 })
+    engine.frame.d = licenceRoad.stop - 30
     walk(engine, 6.25, ignoreSigns)
     expect(engine.frame.alert).toBeGreaterThan(0)
     expect(engine.frame.actors.some(a => a.kind === 'police')).toBe(true)
@@ -154,7 +174,7 @@ describe('Indian driving routes', () => {
     expect(engine.retryCheckpoint()).toBe(true)
     expect(engine.frame).toMatchObject({ target: { label: 'Stop line' }, status: 'driving', chaseUntil: 0, fines: 0, speed: 0 })
     expect(engine.frame.d).toBeGreaterThan(0)
-    expect(engine.frame.d).toBeLessThan(29)
+    expect(engine.frame.d).toBeLessThan(licenceRoad.stop - 1)
   })
 
   it('can retry from the parked car after a collision before the first section', () => {

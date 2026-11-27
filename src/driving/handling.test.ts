@@ -1,11 +1,22 @@
 import { expect, it } from 'vitest'
 import { createDrive } from './engine'
-import { speedometerKmh } from './handling'
+import { learnerCruiseSpeed, speedometerKmh } from './handling'
 import { activeSpeedLimit, districtPoint, routeMarks } from './routes'
 import type { DriveInput } from './types'
 
 const step = 1 / 60
 const idle: DriveInput = { throttle: 0, brake: 0, steer: 0, lights: true, indicator: false, horn: false, interact: false }
+
+it.each([1/60, .25])('lets the learner hold gas below 40 with a faster arcade cruise at a %fs frame time', frameSeconds => {
+  const drive = createDrive(1)
+  const gas = { ...idle, throttle: 1 }
+  for (let i = 0; i < 3 / frameSeconds; i++) drive.step(frameSeconds, gas)
+  const before = drive.frame.d
+  expect(speedometerKmh(drive.frame.speed)).toBe(39)
+  for (let i = 0; i < 1 / frameSeconds; i++) drive.step(frameSeconds, gas)
+  expect(drive.frame.d - before).toBeCloseTo(learnerCruiseSpeed * 1.6, 3)
+  expect(drive.frame.violations).toBe(0)
+})
 
 it('covers the same metres at an indicated 40 km/h on fast and slow renderers', () => {
   // Hold the throttle for three seconds on an empty stretch of Hospital Road.

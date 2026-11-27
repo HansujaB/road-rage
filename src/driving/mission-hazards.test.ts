@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { chapterEngine } from './chapter-road'
+import { licenceRoad } from './routes'
 import type { DriveInput } from './types'
 
 const idle: DriveInput = { throttle: 0, brake: 0, steer: 0, lights: false, indicator: false, horn: false, interact: false }
@@ -7,16 +8,16 @@ const idle: DriveInput = { throttle: 0, brake: 0, steer: 0, lights: false, indic
 function approachZebraCrossing() {
   const drive = chapterEngine(1)
   const f = drive.frame
-  f.d = 25
+  f.d = licenceRoad.stop - 5
   drive.step(.25, idle)
   drive.step(.25, idle)
-  f.d = 38
+  f.d = licenceRoad.signal - 14
   drive.step(.1, idle)
   for (let i = 0; i < 22; i++) drive.step(.25, idle)
-  f.d = 51
+  f.d = licenceRoad.signal - 1
   drive.step(.1, idle)
   expect(f.target.label).toBe('Zebra crossing')
-  f.d = 90
+  f.d = licenceRoad.crossing - 14
   drive.step(.1, idle)
   return drive
 }
@@ -25,12 +26,12 @@ describe('story road hazards', () => {
   it('lets Jason stop at the stripes and continue once the pedestrian has cleared his lane', () => {
     const drive = approachZebraCrossing()
     const f = drive.frame
-    f.d = 101.9
+    f.d = licenceRoad.crossing - 2.1
     for (let i = 0; i < 26; i++) drive.step(.25, idle)
     const walker = f.actors.find(a => a.id === 'crossing-person')!
     expect(walker.x).toBeLessThan(0)
     expect(walker.x).toBeGreaterThan(f.x + 1.3)
-    for (let i = 0; i < 35 && f.d < 107; i++) drive.step(.1, { ...idle, throttle: .7 })
+    for (let i = 0; i < 35 && f.d < licenceRoad.crossing + 3; i++) drive.step(.1, { ...idle, throttle: .7 })
     expect(f).toMatchObject({ status: 'driving', collisions: 0, fines: 0, chaseUntil: 0, target: { label: 'Motor Works' } })
   })
 

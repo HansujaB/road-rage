@@ -10,6 +10,14 @@ export const fastbackHalfLength = 2.35
 
 export const speedometerKmh = (metresPerSecond: number) => Math.round(Math.abs(metresPerSecond) * 3.6)
 
+export const learnerCruiseSpeed = 39 / 3.6
+
+// Speed up the learner drive's game clock at cruising speed. Parking stays at real time.
+export function learnerClockRate(speed: number) {
+  const mix = Math.min(1, Math.max(0, (speed - 4.5) / (learnerCruiseSpeed - 4.5)))
+  return 1 + .6 * mix * mix * (3 - 2 * mix)
+}
+
 // A slow visible frame still covers the distance shown on the speedometer.
 // Bound recovery from a stalled tab; the engine subdivides this into physics ticks.
 export const maxDriveFrameSeconds = .5

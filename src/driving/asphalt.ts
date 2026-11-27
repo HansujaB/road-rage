@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { lastDistrictJunction } from './routes'
 
 // World-space UVs keep the aggregate and tar seams fixed to the road through turns.
 export function makeAsphalt() {
@@ -48,8 +49,8 @@ export function makeAsphalt() {
     }
     indices.push(first, first + 1, first + 2, first, first + 2, first + 3)
   }
-  for (const x of [-36, 0, 36]) pave(x - 9, x + 9, -22, 256)
-  for (let d = 0; d <= 240; d += 60) {
+  for (const x of [-36, 0, 36]) pave(x - 9, x + 9, -22, lastDistrictJunction + 16)
+  for (let d = 0; d <= lastDistrictJunction; d += 60) {
     pave(-27, -9, d - 9, d + 9)
     pave(9, 27, d - 9, d + 9)
   }

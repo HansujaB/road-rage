@@ -279,7 +279,8 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     const speed = speedometerKmh(frame.speed)
     const limit = activeSpeedLimit(frame.mission, districtPoint(frame.mission, frame).d)
     setText('speed', String(speed))
-    setText('limit', limit === undefined ? '' : `Limit ${limit}`)
+    const learnerCruising = frame.mission === 1 && speed === 39
+    setText('limit', learnerCruising ? 'Cruise assist' : limit === undefined ? '' : `Limit ${limit}`)
     hudNodes.speed.classList.toggle('rr-speeding', limit !== undefined && speed > limit)
     setText('objective', frame.objective)
     const distance = Math.round(Math.hypot(frame.target.x - frame.x, frame.target.d - frame.d))
