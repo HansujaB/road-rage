@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#183540">
+  <link rel="icon" href="/station.svg" type="image/svg+xml">
+  <title>Live results · Road Rage: India</title>
+</head>
+<body>
+  <main>
+    <header class="mast">
+      <span class="wordmark">Road Rage <small>India</small></span>
+      <a class="back" href="/">Back to game</a>
+    </header>
+    <section class="intro" aria-labelledby="title">
+      <div class="sign" aria-hidden="true"><span>STOP</span></div>
+      <div>
+        <p class="mission">Mission 1 experiment</p>
+        <h1 id="title">When do drivers learn to stop?</h1>
+        <p>Players answer the same four questions before driving or at the signs. We count how they handle each STOP on their first approach.</p>
+      </div>
+    </section>
+    <section class="scoreboard" aria-labelledby="score-title">
+      <header class="board-heading">
+        <h2 id="score-title">Live results</h2>
+        <p class="updated">Last updated <time id="updated">—</time></p>
+      </header>
+      <p class="notice" role="status" id="status">Loading gameplay counts…</p>
+      <noscript>Enable JavaScript to load live results.</noscript>
+      <table aria-labelledby="score-title" aria-describedby="count-note">
+        <thead>
+          <tr><th scope="col">Gameplay</th><th scope="col">Quiz before driving</th><th scope="col">Quiz at the signs</th></tr>
+        </thead>
+        <tbody id="counts"></tbody>
+      </table>
+      <p class="note" id="count-note">One starter per browser ID. Refreshing, retrying, or viewing this page adds no starters. Counts refresh every five seconds while this page is open.</p>
+    </section>
+    <section class="analysis" aria-labelledby="analysis-title">
+      <header><h2 id="analysis-title">Flagsmith analysis</h2><p class="updated">Last analyzed <time id="analyzed">—</time></p></header>
+      <h3 id="conclusion">Awaiting analysis</h3>
+      <p id="analysis-detail">The experiment compares first-stop success among all starters.</p>
+    </section>
+  </main>
+  <script type="module" src="/src/driving/results/page.ts"></script>
+</body>
+</html>

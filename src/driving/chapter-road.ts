@@ -1,12 +1,12 @@
 import { createDrive } from './engine'
-import { districtPoint, lastDistrictJunction, onRoad } from './routes'
-import type { DriveFrame, Mission, RoadPoint } from './types'
+import { districtPoint, lastDistrictJunction, licenceRoad, onRoad } from './routes'
+import type { DriveFrame, Mission, MissionStopEvent, RoadPoint } from './types'
 
-export function chapterEngine(mission: Mission) {
+export function chapterEngine(mission: Mission, onStop?: (event: MissionStopEvent) => void) {
   return createDrive(mission, (x, d) => {
     const p = districtPoint(mission, { x, d })
     return onRoad(p.x, p.d)
-  })
+  }, onStop)
 }
 
 export function districtFrame(f: DriveFrame): DriveFrame {
@@ -46,7 +46,7 @@ export function roadsideEncounter(f: DriveFrame, seen: ReadonlySet<number>): Enc
   const actor = (id: string) => f.actors.find(a => a.id === id)
   switch (f.mission) {
     case 1:
-      return sight(0, mark('stop'), 18, 2.72, -5)
+      return sight(0, f.marks.find(m => m.kind === 'stop' && m.d === licenceRoad.stop), 18, 2.72, -5)
         ?? sight(1, mark('no-entry'), 21, 2.72)
         ?? sight(2, mark('limit'), 15, 2.72)
         ?? sight(3, mark('crossing'), 19, 2.63, -5)

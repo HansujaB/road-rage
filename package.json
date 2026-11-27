@@ -7,14 +7,17 @@
     "dev": "vite",
     "test": "vitest run --exclude tests/e2e/**",
     "build": "tsc --noEmit && vite build",
+    "db:migrate": "node scripts/migrate-experiment.mjs",
     "preview": "vite preview",
     "test:e2e": "playwright test"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.19.3",
+    "@flagsmith/flagsmith": "^12.6.0",
     "@fontsource/atkinson-hyperlegible-next": "^5.2.0",
     "@fontsource/barlow-condensed": "^5.2.0",
     "@fontsource/ibm-plex-mono": "^5.2.0",
+    "@neondatabase/serverless": "^1.2.2",
     "@vercel/analytics": "^2.0.1",
     "three": "^0.180.0"
   },

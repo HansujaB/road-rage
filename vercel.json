@@ -1,0 +1,4 @@
+{
+  "cleanUrls": true,
+  "buildCommand": "npm run db:migrate -- --if-configured && npm run build"
+}

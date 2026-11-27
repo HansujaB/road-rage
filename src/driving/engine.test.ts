@@ -56,6 +56,40 @@ function carefulDriver(f: DriveFrame): DriveInput {
 }
 
 describe('Indian driving routes', () => {
+  it('keeps the first missed STOP outcome when a checkpoint retry succeeds', () => {
+    const observed = vi.fn()
+    const engine = chapterEngine(1, observed)
+    engine.frame.d = licenceRoad.stop - 12
+    engine.step(dt, idle)
+    engine.frame.d = licenceRoad.stop
+    walk(engine, 7, () => idle)
+    expect(engine.retryCheckpoint()).toBe(true)
+    engine.frame.d = licenceRoad.stop - 4
+    walk(engine, 1, () => idle)
+    expect(engine.frame.target.label).toBe('Traffic signal')
+    expect(observed.mock.calls.flat()).toEqual(['first_reached', 'first_missed'])
+  })
+
+  it.each([true, false])('measures the unprompted second STOP once when stopped=%s', stopped => {
+    const observed = vi.fn()
+    const engine = chapterEngine(1, observed)
+    const saved = structuredClone(engine.sectionCheckpoint!)
+    saved.stage = 3
+    saved.frame.d = licenceRoad.recallStop - 14
+    saved.frame.target = { x: -3.5, d: licenceRoad.crossing, label: 'Zebra crossing' }
+    saved.frame.objective = 'Continue straight. Give way at the zebra crossing.'
+    engine.restoreCheckpoint(saved)
+    expect(engine.frame.marks.filter(mark => mark.kind === 'stop').map(mark => mark.d)).toEqual([licenceRoad.stop, licenceRoad.recallStop])
+    expect(roadsideEncounter(engine.frame, new Set())).toBeUndefined()
+    engine.step(dt, idle)
+    engine.frame.d = stopped ? licenceRoad.recallStop - 4 : licenceRoad.recallStop
+    walk(engine, 1, () => idle)
+    engine.frame.d = stopped ? licenceRoad.recallStop : licenceRoad.recallStop - 4
+    walk(engine, 1, () => idle)
+    expect(observed.mock.calls.flat()).toEqual(['second_reached', stopped ? 'second_stopped' : 'second_missed'])
+    expect(engine.frame).toMatchObject({ status: 'driving', fines: 0, rules: 0, target: saved.frame.target, objective: saved.frame.objective })
+  })
+
   it.each([1, 2] as const)('issues a speeding ticket and keeps mission %i running after the limit sign', mission => {
     const engine = chapterEngine(mission)
     const f = engine.frame

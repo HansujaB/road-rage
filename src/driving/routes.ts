@@ -13,7 +13,7 @@ export const parkingBay = { halfWidth: 1.35, halfLength: 2.56 }
 export const lastDistrictJunction = 960
 export const checkpointBay = target(-6.5, 46, 'Police checkpoint')
 export const cityLimitKmh = 40
-export const licenceRoad = { stop: 174, signal: 353, noEntry: 480, limit: 615, crossing: 755, workshop: 867 } as const
+export const licenceRoad = { stop: 174, signal: 353, noEntry: 480, recallStop: 534, limit: 615, crossing: 755, workshop: 867 } as const
 const limitStart = { 1: licenceRoad.limit, 2: 9 } as const
 
 export function activeSpeedLimit(mission: Mission, localD: number) {
@@ -41,6 +41,7 @@ export function routeMarks(mission: Mission): Mark[] {
       return [
         mark('limit', -7.7, licenceRoad.limit, String(cityLimitKmh)), mark('stop', -3.5, licenceRoad.stop, 'STOP'),
         mark('signal', -3.5, licenceRoad.signal), mark('no-entry', 10, licenceRoad.noEntry),
+        mark('stop', -3.5, licenceRoad.recallStop, 'STOP'),
         mark('crossing', -3.5, licenceRoad.crossing), mark('workshop', -6, licenceRoad.workshop, 'MOTOR WORKS'),
       ]
     case 2:

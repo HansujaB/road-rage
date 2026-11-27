@@ -4,6 +4,23 @@ import type { Locator, Page } from '@playwright/test'
 const stage = (page: Page) => page.locator('#hud')
 const use = (page: Page) => page.locator('[data-do="use"]')
 const speed = (page: Page) => page.locator('[data-value="speed"]')
+const participantKey = 'road-rage.quiz-timing.v1:' + (process.env.VITE_FLAGSMITH_ENVIRONMENT_ID || 'offline')
+
+async function seedParticipant(page: Page, variant: 'before_mission' | 'at_the_sign') {
+  await page.route('**/api/experiment', route => route.fulfill({ json: { ok: true } }))
+  await page.route('**/*.flagsmith.com/**', route => route.abort())
+  await page.addInitScript(({ key, variant }) => {
+    if (localStorage.getItem(key)) return
+    localStorage.setItem(key, JSON.stringify({
+      id: crypto.randomUUID(), variant, quiz: 0, finished: false,
+      events: ['enrolled'], posted: ['enrolled'], tracked: ['enrolled'],
+    }))
+  }, { key: participantKey, variant })
+}
+
+async function participant(page: Page) {
+  return page.evaluate(key => JSON.parse(localStorage.getItem(key)!), participantKey)
+}
 
 async function savedCareer(page: Page, completed: number[]) {
   await page.addInitScript(finished => {
@@ -106,6 +123,7 @@ async function driveToLesson(page: Page, button: Locator, cruise: number) {
 // Drive with the keyboard and the same speedometer, signal and distance cues as the player.
 async function finishFirstRoute(page: Page) {
   let pedal = ''
+  const roadsideAnswers: string[] = []
   let clearedToEnter = false
   let crossingWait = 0
   const held = async (next: string) => {
@@ -125,7 +143,9 @@ async function finishFirstRoute(page: Page) {
       if (state.screen === 'report') break
       if (state.screen === 'encounter') {
         await held('')
-        await page.getByRole('button', { name: /^(Find another way|Stay at or below 40 km\/h|Slow down and give way)$/ }).click()
+        const answer = page.getByRole('button', { name: /^(Find another way|Stay at or below 40 km\/h|Slow down and give way)$/ })
+        roadsideAnswers.push(await answer.innerText())
+        await answer.click()
         continue
       }
       const distance = Number(state.target.match(/(\d+) m$/)?.[1] ?? '100')
@@ -145,10 +165,12 @@ async function finishFirstRoute(page: Page) {
     }
   } finally { await held('') }
   await expect(page.getByRole('heading', { name: 'Mission passed' })).toBeVisible()
+  return roadsideAnswers
 }
 
 test('Jason walks out from home, drives to Motor Works and hands the story to Lucia', async ({ page }) => {
   const errors: string[] = []
+  await seedParticipant(page, 'at_the_sign')
   await page.setViewportSize({ width: 800, height: 500 })
   await page.clock.install({ time: new Date('2025-01-01T09:00:00Z') })
   const loadedModels = new Set<string>()
@@ -180,7 +202,10 @@ test('Jason walks out from home, drives to Motor Works and hands the story to Lu
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.getByRole('button', { name: 'Keep driving' }).click()
   await page.clock.pauseAt(new Date('2025-01-01T10:00:00Z'))
-  await finishFirstRoute(page)
+  expect(await finishFirstRoute(page)).toEqual(['Find another way', 'Stay at or below 40 km/h', 'Slow down and give way'])
+  await expect.poll(() => participant(page)).toMatchObject({
+    finished: true, events: ['enrolled', 'first_reached', 'first_stopped', 'second_reached', 'second_missed'],
+  })
   await page.clock.resume()
   await page.getByRole('button', { name: 'Play as Lucia' }).click()
   await expect(stage(page)).toHaveAttribute('data-screen', 'intro')
@@ -192,6 +217,33 @@ test('Jason walks out from home, drives to Motor Works and hands the story to Lu
   await expect(page.getByRole('heading', { name: 'Bumper to Bumper' })).toBeVisible()
   expect(errors).toEqual([])
   expect([...loadedModels].sort()).toEqual(['fastback', 'jason', 'lucia'])
+})
+
+test('upfront quiz resumes on its next question and keeps the full drive free of lesson popups', async ({ page }) => {
+  await seedParticipant(page, 'before_mission')
+  await page.setViewportSize({ width: 800, height: 500 })
+  await page.clock.install({ time: new Date('2025-01-01T09:00:00Z') })
+  await startIntro(page)
+  await page.getByRole('button', { name: 'Skip intro' }).click()
+  const quiz = page.getByRole('region', { name: 'Test your road sense' })
+  await expect(quiz).toContainText('1 / 4')
+  await quiz.getByRole('button', { name: 'Roll through slowly' }).click()
+  await expect(quiz.getByRole('status')).toContainText('complete stop')
+  await quiz.getByRole('button', { name: 'Come to a full stop' }).click()
+  await expect.poll(async () => (await participant(page)).quiz).toBe(1)
+  await page.reload()
+  await page.getByRole('button', { name: 'Start mission', exact: true }).click()
+  await expect(quiz).toContainText('2 / 4')
+  for (const answer of ['Find another way', 'Stay at or below 40 km/h', 'Slow down and give way']) {
+    await quiz.getByRole('button', { name: answer }).click()
+  }
+  await expect(stage(page)).toHaveAttribute('data-screen', 'foot')
+  await leaveHomeAndBoard(page, { home: true })
+  await page.clock.pauseAt(new Date('2025-01-01T10:00:00Z'))
+  expect(await finishFirstRoute(page)).toEqual([])
+  await expect.poll(() => participant(page)).toMatchObject({
+    finished: true, quiz: 4, events: ['enrolled', 'first_reached', 'first_stopped', 'second_reached', 'second_missed'],
+  })
 })
 
 test('Lucia counts one gap and answers once at the auto stand, including after a retry', async ({ page }) => {

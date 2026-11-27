@@ -12,7 +12,7 @@ import '@fontsource/barlow-condensed/latin-900.css'
 import './driving.css'
 
 interface DriveActions {
-  intro(mission: Mission): boolean
+  intro(mission: Mission): Promise<boolean>
   use(): void
   swap(): void
   retryCheckpoint(): void
@@ -31,7 +31,7 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
   root.classList.add('rr-ui')
   let active: Mission = 1
   let progress: Progress = { completed: [], cash: 0, xp: 0, reputation: 0 }
-  let stage: 'menu' | 'intro' | 'encounter' | 'foot' | 'hud' | 'report' = 'menu'
+  let stage: 'menu' | 'loading' | 'intro' | 'encounter' | 'foot' | 'hud' | 'report' = 'menu'
   let line = 0
   let page = 0
   let resumeRoad: (() => void) | undefined
@@ -87,7 +87,7 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
         : active === 5 ? 'Enter free roam' : 'Start mission', 'rr-primary')}</div>
       <details class="rr-drawer"><summary>Mission list <small>${p.completed.length} / 4</small></summary>${others}</details>
       ${p.completed.length || p.xp || p.cash ? `<p class="rr-wallet">${money(p.cash)} &nbsp;·&nbsp; ${p.xp} XP &nbsp;·&nbsp; ${p.reputation} rep</p>` : ''}
-      ${button('reset', 'Reset game', 'rr-text')}
+      <div class="rr-menu-links"><a href="/results" class="rr-text">Live results</a>${button('reset', 'Reset game', 'rr-text')}</div>
       </div></section>`)
   }
 
@@ -95,14 +95,15 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     actions.start(active)
   }
 
-  function begin(m: Mission) {
+  async function begin(m: Mission) {
     if (!unlocked(m)) return
     active = m
     lastCheckpoint = undefined
     checkpointNoticeUntil = -1
     page = 0
     line = 0
-    if (actions.intro(m)) return
+    surface('loading', '<section class="rr-cover"><div class="rr-menu-panel"><p role="status">Starting mission…</p></div></section>')
+    if (await actions.intro(m)) return
     if (m === 5) launch()
     else {
       const shot = chapters[m]
@@ -141,7 +142,7 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     else subtitle()
   }
 
-  function encounter(m: Mission, index: number, done: () => void) {
+  function encounter(m: Mission, index: number, done: () => void, upfront = false) {
     active = m
     page = index
     resumeRoad = done
@@ -165,8 +166,9 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
         <h2 data-focus tabindex="-1">${lesson.question}</h2>
         <div class="rr-answers">${lesson.choices.map((answer, i) => button(`answer-${i}`, answer, 'rr-choice')).join('')}</div>`
     }
-    surface('encounter', `<section aria-label="Road encounter" class="rr-encounter">
-      <p class="rr-meta">${route.activity}</p>${content}<p data-status role="status" class="rr-response"></p>
+    const activity = upfront ? `Test your road sense · ${index + 1} / ${route.lessons.length}` : route.activity
+    surface('encounter', `<section aria-label="${upfront ? 'Test your road sense' : 'Road encounter'}" class="rr-encounter">
+      <p class="rr-meta">${activity}</p>${content}<p data-status role="status" class="rr-response"></p>
       </section>`)
   }
 
