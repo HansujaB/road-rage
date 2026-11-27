@@ -19,8 +19,8 @@ const streetSpawn = { x: 1.35, z: 3.15 }
 const door = { x: 1.22, z: -.12 }
 const porch = { x: 0, z: 10.5 }
 const furniture = [
-  [-3.6, -1.1, -2.7, -1.42], [1.3, 3.6, -2.7, -1.78],
-  [2.31, 3.6, -.86, 2.60], [-3.6, -2.92, -.63, 1.72]
+  [-3.6, -1.12, -2.7, -1.98], [1.3, 3.6, -2.7, -1.78],
+  [1.12, 3.6, -.62, 2.64], [-3.6, -2.5, -1.25, 1.79]
 ]
 const hasHome = (mission: Mission) => mission === 1 || mission === 3 || mission === 5
 const near = (s: StagingFrame, x: number, z: number, radius: number) => Math.hypot(s.x - x, s.z - z) <= radius

@@ -84,8 +84,8 @@ export function createFriends(scene:Scene,room:Scene,player:Group) {
       place(lead,room,s.x,.042+Math.abs(swing)*.045,s.z,s.yaw)
       place(partner,room,-1.55,.045,-1.18,.65)
       if(friend.g.visible){
-        place(friend,room,3.09,.86,.96,0,.8)
-        friend.g.rotation.x=-1.28
+        place(friend,room,3.14,.94,1.30,0,.8)
+        friend.g.rotation.x=-1.47
       }
       return
     }

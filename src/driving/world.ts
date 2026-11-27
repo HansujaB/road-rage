@@ -59,7 +59,7 @@ export function createRoadWorld(canvas:HTMLCanvasElement){
   const ferry=makeDistrict(scene)
   addHomeFront(scene)
   const interior=new T.Scene()
-  makeHome(interior)
+  const updateFire=makeHome(interior)
   const player=hatchback(undefined,true,true);scene.add(player)
   const hinge=player.getObjectByName('Driver door hinge')!
   const placeFriends=createFriends(scene,interior,player)
@@ -208,6 +208,7 @@ export function createRoadWorld(canvas:HTMLCanvasElement){
     markerBase.scale.setScalar(1+.045*Math.sin(f.time*2.9))
     ferry.position.y=.20+Math.sin(f.time*.73)*.055
     updateMarkers(f);updateActors(f,preview)
+    if(inside)updateFire(time)
     renderer.render(inside?interior:scene,camera)
   }
   return {render,dispose(){
