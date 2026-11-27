@@ -167,7 +167,10 @@ function launch() {
   window.addEventListener('keydown', event => {
     if (resetSheet.open || event.repeat || event.metaKey || event.altKey || event.ctrlKey) return
     if (event.code === 'Escape' && !event.defaultPrevented && !pauseSheet.open) {
-      if (encounter) pause()
+      if (encounter) {
+        event.preventDefault()
+        pause()
+      }
       else if (!driving || stage?.phase === 'intro' || driving.frame.status !== 'driving') leave()
     }
     if (event.code === 'KeyM') mute()
@@ -178,7 +181,8 @@ function launch() {
   }, { signal: listeners.signal })
 
   function tick(now: number) {
-    const elapsed = Math.min(.2, Math.max(0, (now - lastTime) / 1000))
+    const frameStart = lastTime
+    const elapsed = Math.min(.2, Math.max(0, (now - frameStart) / 1000))
     lastTime = now
     if (!document.hidden) {
       if (driving && stage && stage.phase !== 'driving' && !paused) {
@@ -190,7 +194,9 @@ function launch() {
         } else if (stage.phase !== 'intro') {
           ui.foot(stage, usePrompt(stage))
         }
-      } else if (driving?.frame.status === 'driving' && stage && needsReport && !paused && !encounter) {
+      } else if (encounter && !paused) {
+        ui.tickEncounter(frameStart, now)
+      } else if (driving?.frame.status === 'driving' && stage && needsReport && !paused) {
         const input = controls.read()
         if (stage.mission === 4 && !seen.has(3)) input.interact = false
         driving.step(elapsed, input)

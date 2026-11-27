@@ -51,8 +51,9 @@ export function roadsideEncounter(f: DriveFrame, seen: ReadonlySet<number>): Enc
         ?? sight(2, mark('limit'), 15, 2.72)
         ?? sight(3, mark('crossing'), 19, 2.63, -5)
     case 2:
-      return (f.d >= 18 ? sight(0, actor('lead'), 35, 1) : undefined)
-        ?? sight(1, actor('lead'), 25, 1.1)
+      if (f.target.label === 'Market traffic' && f.d >= 18) return sight(0, actor('lead'), 35, 1)
+      if (f.target.label === 'Auto stand') return sight(1, actor('lead'), 25, 1.1)
+      return undefined
     case 3:
       return sight(1, mark('pothole'), 14, .12)
         ?? sight(0, mark('flood'), 45, .15)

@@ -56,6 +56,22 @@ function carefulDriver(f: DriveFrame): DriveInput {
 }
 
 describe('Indian driving routes', () => {
+  it('shows the two delivery lessons at their own objectives, once each', () => {
+    const f = chapterEngine(2).frame
+    f.time = 5
+    f.d = 20
+    f.actors = [{ id: 'lead', kind: 'auto', x: f.x, d: 39, heading: 0 }]
+    const seen = new Set<number>()
+    expect(roadsideEncounter(f, seen)?.index).toBe(0)
+    seen.add(0)
+    expect(roadsideEncounter(f, seen)).toBeUndefined()
+
+    f.target = { label: 'Auto stand', x: -3.5, d: 68 }
+    expect(roadsideEncounter(f, seen)?.index).toBe(1)
+    seen.add(1)
+    expect(roadsideEncounter(f, seen)).toBeUndefined()
+  })
+
   it('keeps kerbside cars in the same parking places across all four stories', () => {
     const parked = (mission: Mission) => districtFrame(chapterEngine(mission).frame).actors
       .filter(car => car.id.startsWith('parked-')).map(({ id, x, d }) => ({ id, x, d }))

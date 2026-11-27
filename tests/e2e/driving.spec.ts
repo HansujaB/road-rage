@@ -180,6 +180,61 @@ test('Jason walks out from home, drives to Motor Works and hands the story to Lu
   expect([...loadedModels].sort()).toEqual(['fastback', 'jason', 'lucia'])
 })
 
+test('Lucia counts one gap and answers once at the auto stand, including after a retry', async ({ page }) => {
+  await savedCareer(page, [1])
+  await page.setViewportSize({ width: 800, height: 500 })
+  await startIntro(page)
+  await skipIntro(page)
+  await leaveHomeAndBoard(page, { home: false })
+  const driveToLesson = async (button: Locator) => {
+    const deadline = Date.now() + 45_000
+    let gas = false
+    try {
+      while (Date.now() < deadline) {
+        const kmh = await page.evaluate(() => document.querySelector('[data-value="speed"]')?.textContent)
+        if (kmh == null) break
+        const accelerate = Number(kmh) < 17
+        if (accelerate && !gas) await page.keyboard.down('w')
+        if (!accelerate && gas) await page.keyboard.up('w')
+        gas = accelerate
+        await page.waitForTimeout(120)
+      }
+    } finally { await page.keyboard.up('w') }
+    await expect(button).toBeVisible()
+  }
+
+  const count = page.getByRole('button', { name: 'Start count', exact: true })
+  await driveToLesson(count)
+  await count.dblclick()
+  await expect(stage(page)).toHaveAttribute('data-screen', 'encounter')
+  await page.keyboard.press('Escape')
+  const resume = page.getByRole('button', { name: 'Keep driving' })
+  await expect(resume).toBeVisible()
+  await page.waitForTimeout(3200)
+  await expect(stage(page)).toHaveAttribute('data-screen', 'encounter')
+  await resume.click()
+  await expect(stage(page)).toHaveAttribute('data-screen', 'hud')
+  const target = page.locator('[data-value="target"]')
+  await expect(target).toContainText('Market traffic')
+
+  const easeOff = page.getByRole('button', { name: 'Ease off and leave space' })
+  await driveToLesson(easeOff)
+  await easeOff.click()
+  await expect(target).toContainText('Auto stand')
+
+  // Rush the stopped auto, retry before reaching it, and drive past both triggers again.
+  const retry = page.getByRole('button', { name: 'Retry from checkpoint' })
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page.keyboard.down('w')
+    try { await expect(retry).toBeVisible({ timeout: 40_000 }) }
+    finally { await page.keyboard.up('w') }
+    if (attempt === 0) {
+      await retry.click()
+      await expect(target).toContainText('Auto stand')
+    }
+  }
+})
+
 test('Jason brings Niko to the car for the hospital run', async ({ page }) => {
   await savedCareer(page, [1, 2])
   await startIntro(page)

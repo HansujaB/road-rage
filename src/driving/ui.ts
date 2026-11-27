@@ -33,7 +33,7 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
   let line = 0
   let page = 0
   let resumeRoad: (() => void) | undefined
-  let gapTime = 0
+  let gapCount: { started: number; elapsed: number; car: HTMLElement; status: HTMLElement } | undefined
   let lastFrameTime = -1
   let lastCheckpoint: string | undefined
   let checkpointNoticeUntil = -1
@@ -57,6 +57,7 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
 
   function surface(next: typeof stage, content: string) {
     for (const pointer of [...held.keys()]) release(pointer)
+    gapCount = undefined
     stage = next
     if (next !== 'encounter') resumeRoad = undefined
     root.dataset.screen = next
@@ -97,7 +98,6 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     checkpointNoticeUntil = -1
     page = 0
     line = 0
-    gapTime = 0
     actions.intro(m)
     if (m === 5) launch()
     else {
@@ -140,17 +140,16 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
   function encounter(m: Mission, index: number, done: () => void) {
     active = m
     page = index
-    gapTime = 0
     resumeRoad = done
     const route = routes[active]
     const gap = active === 2 && page === 0
     const papers = active === 4 && page === route.lessons.length
     let content = ''
     if (gap) {
-      content = `<div class="rr-gap-art" role="img" aria-label="An auto beside a roadside pole"><div class="rr-pole"></div><div class="rr-mini-auto"><i></i></div></div>
-        <h2 data-focus tabindex="-1">Give the auto a head start.</h2>
-        <p>Watch it pass the pole. Count three seconds before you reach the same spot.</p>
-        ${button('gap', 'Send the auto past the pole', 'rr-primary')}`
+      content = `<h2 data-focus tabindex="-1">Give the auto a head start.</h2>
+        <div class="rr-gap-art" role="img" aria-label="An auto passing a roadside pole"><div class="rr-pole"></div><div class="rr-gap-track"><div class="rr-mini-auto"><i></i></div></div></div>
+        <p>Let the auto pass the pole. Leave three seconds before you follow.</p>
+        ${button('gap', 'Start count', 'rr-primary')}`
     } else if (papers) {
       content = `<h2 data-focus tabindex="-1">The officer asks for your papers.</h2><p>Choose what Jason should hand over.</p>
         <fieldset class="rr-docs"><legend class="rr-sr">Vehicle documents</legend>${documents.map(doc => `<label><input type="checkbox"> ${doc}</label>`).join('')}</fieldset>
@@ -187,24 +186,25 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     }
   }
 
-  function gap(el: HTMLButtonElement) {
+  function startGapCount(el: HTMLButtonElement) {
+    el.disabled = true
+    el.textContent = 'Counting…'
     const status = root.querySelector<HTMLElement>('[data-status]')!
-    if (!gapTime) {
-      gapTime = performance.now()
-      root.querySelector('.rr-gap-art')?.classList.add('rr-gap-going')
-      el.textContent = 'I’ve reached the pole'
-      status.textContent = 'One thousand one…'
+    status.textContent = '3 seconds to go'
+    gapCount = { started: performance.now(), elapsed: 0, car: root.querySelector<HTMLElement>('.rr-mini-auto')!, status }
+  }
+
+  function tickEncounter(frameStart: number, now: number) {
+    if (!gapCount) return
+    gapCount.elapsed += Math.max(0, now - Math.max(frameStart, gapCount.started))
+    if (gapCount.elapsed >= 3000) {
+      finishEncounter()
       return
     }
-    const seconds = (performance.now() - gapTime) / 1000
-    if (seconds >= 3) {
-      finishEncounter()
-    } else {
-      gapTime = 0
-      root.querySelector('.rr-gap-art')?.classList.remove('rr-gap-going')
-      el.textContent = 'Try the gap again'
-      status.textContent = `Only ${seconds.toFixed(1)} s. Leave three full seconds on a dry road. Allow more in rain.`
-    }
+    gapCount.car.style.left = `${gapCount.elapsed / 3000 * 100}%`
+    const left = Math.ceil((3000 - gapCount.elapsed) / 1000)
+    const message = left === 1 ? '1 second to go' : `${left} seconds to go`
+    if (gapCount.status.textContent !== message) gapCount.status.textContent = message
   }
 
   function touch(key: ControlKey, name: string, label = name) {
@@ -343,7 +343,7 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
       case 'skip': return leaveIntro()
       case 'use': return actions.use()
       case 'swap': return actions.swap()
-      case 'gap': return gap(el)
+      case 'gap': return startGapCount(el)
       case 'papers': return finishEncounter()
       case 'retry': return begin(active)
       case 'checkpoint': return actions.retryCheckpoint()
@@ -379,5 +379,5 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     for (const id of [...held.keys()]) release(id)
     listeners.abort()
   }
-  return { menu, foot, hud, encounter, report, dispose }
+  return { menu, foot, hud, encounter, tickEncounter, report, dispose }
 }
