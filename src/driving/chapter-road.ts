@@ -60,7 +60,7 @@ export function roadsideEncounter(f: DriveFrame, seen: ReadonlySet<number>): Enc
         ?? sight(0, mark('flood'), 45, .15)
     case 4: {
       const officer = actor('checkpoint-officer')
-      if (officer && f.d >= 39 && f.d <= 49 && f.x < -4.7 && f.speed < .45 && !seen.has(3)) {
+      if (officer && f.indicator && f.d >= 39 && f.d <= 49 && f.x < -4.7 && f.speed < .45 && !seen.has(3)) {
         return { index: 3, focus: { ...districtPoint(4, officer), height: 1.25 } }
       }
       const proceed = actor('checkpoint-proceed')
