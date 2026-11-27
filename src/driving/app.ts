@@ -1,3 +1,4 @@
+import { inject } from '@vercel/analytics'
 import { driveControls } from './controls'
 import { maxDriveFrameSeconds } from './handling'
 import { createDrive } from './engine'
@@ -9,6 +10,8 @@ import type { DriveEngine, Mission, Progress } from './types'
 import { createDriveUI } from './ui'
 import { createRoadWorld } from './world'
 import './shell.css'
+
+if (import.meta.env.PROD) inject()
 
 const canvas = document.querySelector<HTMLCanvasElement>('#district')!
 const hud = document.querySelector<HTMLElement>('#hud')!

@@ -15,6 +15,7 @@
     "@fontsource/atkinson-hyperlegible-next": "^5.2.0",
     "@fontsource/barlow-condensed": "^5.2.0",
     "@fontsource/ibm-plex-mono": "^5.2.0",
+    "@vercel/analytics": "^2.0.1",
     "three": "^0.180.0"
   },
   "devDependencies": {
