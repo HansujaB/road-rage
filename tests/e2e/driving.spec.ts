@@ -84,10 +84,12 @@ async function leaveHomeAndBoard(page: Page, { home, touch = false, capture = fa
   await expect(speed(page)).toHaveText('0')
 }
 
-// Read the same speedometer and distance marker as the player. This quiet pace
-// leaves the junction and crossing clear by the time the car reaches them.
+// Drive with the keyboard and the same speedometer, signal and distance cues as the player.
 async function finishFirstRoute(page: Page) {
   let pedal = ''
+  let waitingOnRed = false
+  let clearedToEnter = false
+  let crossingWait = 0
   const held = async (next: string) => {
     if (pedal === next) return
     if (pedal) await page.keyboard.up(pedal)
@@ -109,14 +111,20 @@ async function finishFirstRoute(page: Page) {
         continue
       }
       const distance = Number(state.target.match(/(\d+) m$/)?.[1] ?? '100')
+      const signalLine = state.target.includes('Traffic signal') && distance <= 7
+      if (signalLine && state.speed === 0 && state.target.includes('red')) waitingOnRed = true
+      if (waitingOnRed && state.target.includes('green')) clearedToEnter = true
+      const crossing = state.target.includes('Zebra crossing') && distance <= 30
+      const yielding = crossing && distance <= 7 && crossingWait < 2000
+      if (yielding && state.speed === 0) crossingWait += 150
       const stop = (state.target.includes('Stop line') && distance <= 7) ||
-        (state.target.includes('Motor Works') && distance <= 5)
-      // Applying the brake twice from rest engages reverse. Hold it until the
-      // next objective appears so the stop is recognised.
-      if (stop || state.speed > 12) await held('s')
-      else if (state.speed < 8) await held('w')
-      else if (state.speed > 9 || pedal === 's') await held('')
-      await page.waitForTimeout(110)
+        (signalLine && !clearedToEnter) || yielding || (state.target.includes('Motor Works') && distance <= 5)
+      const cruise = crossing ? 7 : 12
+      if (stop) await held(state.speed > 0 || pedal === 's' ? 's' : '')
+      else if (state.speed > cruise + 2) await held('s')
+      else if (state.speed < cruise - 2) await held('w')
+      else if (state.speed >= cruise || pedal === 's') await held('')
+      await page.clock.fastForward(150)
     }
   } finally { await held('') }
   await expect(page.getByRole('heading', { name: 'Mission passed' })).toBeVisible()
@@ -124,7 +132,17 @@ async function finishFirstRoute(page: Page) {
 
 test('Jason walks out from home, drives to Motor Works and hands the story to Lucia', async ({ page }) => {
   const errors: string[] = []
+  await page.setViewportSize({ width: 800, height: 500 })
+  await page.clock.install({ time: new Date('2025-01-01T09:00:00Z') })
+  const loadedModels = new Set<string>()
   page.on('pageerror', error => errors.push(error.message))
+  page.on('response', response => {
+    const model = new URL(response.url()).pathname.match(/\/art\/(jason|lucia|fastback)\.glb$/)
+    if (model && response.ok()) loadedModels.add(model[1])
+  })
+  page.on('console', message => {
+    if (/Using the (lightweight (jason|lucia) figure|compact backup car)/.test(message.text())) errors.push(message.text())
+  })
   await startIntro(page)
   await expect(stage(page)).toContainText(/Jason/i)
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
@@ -147,7 +165,9 @@ test('Jason walks out from home, drives to Motor Works and hands the story to Lu
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.getByRole('button', { name: 'Keep driving' }).click()
+  await page.clock.pauseAt(new Date('2025-01-01T10:00:00Z'))
   await finishFirstRoute(page)
+  await page.clock.resume()
   await page.getByRole('button', { name: 'Play as Lucia' }).click()
   await expect(stage(page)).toHaveAttribute('data-screen', 'intro')
   await expect(stage(page)).toContainText(/Lucia/i)
@@ -157,6 +177,7 @@ test('Jason walks out from home, drives to Motor Works and hands the story to Lu
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Bumper to Bumper' })).toBeVisible()
   expect(errors).toEqual([])
+  expect([...loadedModels].sort()).toEqual(['fastback', 'jason', 'lucia'])
 })
 
 test('Jason brings Niko to the car for the hospital run', async ({ page }) => {

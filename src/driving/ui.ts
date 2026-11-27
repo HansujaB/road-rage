@@ -270,7 +270,8 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     setText('speed', String(Math.round(Math.abs(frame.speed) * 3.6)))
     setText('objective', frame.objective)
     const distance = Math.round(Math.hypot(frame.target.x - frame.x, frame.target.d - frame.d))
-    setText('target', frame.target.label ? `${frame.target.label} · ${distance} m` : '')
+    const targetLabel = frame.target.label === 'Traffic signal' ? `Traffic signal · ${frame.signal}` : frame.target.label
+    setText('target', targetLabel ? `${targetLabel} · ${distance} m` : '')
     const guidance = roadGuidance(frame, previousPosition)
     previousPosition = { x: frame.x, d: frame.d }
     setText('navigation', guidance.warning)
