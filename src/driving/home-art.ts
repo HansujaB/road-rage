@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { bakePaint, block, card, lettering, oval, rod, tube } from './road-art'
+import { bakePaint, block, card, lettering, oval, paint, rod, tube } from './road-art'
+import { HOME_BED, HOME_WALLS } from './home-layout'
 
 const teak = '#996342', dark = '#583b37', brass = '#c49a60', linen = '#f3d5a4'
 
@@ -33,7 +34,7 @@ function framedPrint(g:T.Group,x:number,y:number,z:number,w:number,h:number,vari
 }
 
 function rug(g:T.Group){
-  const woven=card(g,'palmetto-woven-rug',-.45,.042,.12,3.35,2.1,0,(c,w,h)=>{
+  const woven=card(g,'palmetto-woven-rug',-1.99,.042,.29,3.83,2.63,0,(c,w,h)=>{
     c.fillStyle='#b96557';c.fillRect(0,0,w,h)
     for(const [n,color] of [[.027,'#e4ba8e'],[.075,'#517d79'],[.115,'#edcc97']] as const){
       c.lineWidth=h*.022;c.strokeStyle=color;c.strokeRect(w*n,h*n,w*(1-n*2),h*(1-n*2))
@@ -47,7 +48,14 @@ function rug(g:T.Group){
   woven.rotation.x=-Math.PI/2
 }
 
-function kitchen(g:T.Group){
+function kitchen(room:T.Group){
+  const g=new T.Group();g.position.set(.67,0,-.62);room.add(g)
+  // Handmade square backsplash, set behind the sink and the shelves.
+  block(g,'#c0ad96',2.91,1.39,-3.038,3.03,.95,.055)
+  for(let row=0;row<3;row++)for(let col=0;col<10;col++){
+    const colors=['#e1c9a2','#cadaac','#d4cab1','#c9d5c3']
+    block(g,colors[(row*7+col*3)%4],1.54+col*.305,1.104+row*.287,-2.996,.291,.274,.025)
+  }
   block(g,'#7da297',2.58,.43,-2.76,2.32,.85,.77)
   block(g,linen,2.58,.90,-2.72,2.48,.12,.93)
   for(let i=0;i<4;i++){
@@ -68,11 +76,23 @@ function kitchen(g:T.Group){
     for(let i=0;i<4;i++)tube(g,['#eac590','#c48164','#658984','#f1d7a0'][i],1.81+i*.27,y+.14,-2.95,.087,.21)
   }
   plant(g,3.38,2.30,-2.98,.57)
+  // Enamel icebox and a pair of recipe cards held in place by magnets.
+  block(g,'#d2b389',4.21,.90,-2.76,.81,1.79,.76)
+  block(g,'#e3cba3',4.21,1.46,-2.35,.78,.57,.08)
+  block(g,'#dbbc94',4.21,.63,-2.35,.78,.96,.08)
+  block(g,teak,3.94,.98,-2.287,.044,.29,.044)
+  for(const [x,y,tilt] of [[4.21,1.41,-.12],[4.41,1.49,.11]]){
+    block(g,'#f1dfba',x,y,-2.296,.16,.21,.014).rotation.z=tilt
+    oval(g,'#bc6554',x,y+.08,-2.279,.025,.025,.013)
+  }
+  for(const [x,y,z] of [[1.58,1.015,-2.65],[1.69,1.015,-2.60],[1.62,1.08,-2.65]]){
+    oval(g,'#d09b48',x,y,z,.067,.059,.063)
+  }
 }
 
 function doubleBed(room:T.Group){
   const bed=new T.Group()
-  bed.name='Shared double bed';bed.position.set(2.57,0,1.13);room.add(bed)
+  bed.name='Shared double bed';bed.position.set(HOME_BED.x,0,HOME_BED.z);bed.rotation.y=HOME_BED.yaw;room.add(bed)
   for(const x of [-1.13,1.13])for(const z of [-1.22,1.22])tube(bed,dark,x,.17,z,.072,.31)
   block(bed,teak,0,.30,0,2.50,.28,2.79)
   block(bed,'#b88663',0,.40,1.39,2.55,.15,.09)
@@ -104,7 +124,8 @@ function doubleBed(room:T.Group){
 
 function livingRoom(g:T.Group){
   const sofa=new T.Group()
-  sofa.position.set(-3.39,0,.25);sofa.rotation.y=Math.PI/2;g.add(sofa)
+  sofa.position.set(-4.83,0,.32);sofa.rotation.y=Math.PI/2;g.add(sofa)
+  for(const x of [-1.06,1.06])for(const z of [-.26,.26])tube(sofa,dark,x,.11,z,.052,.20)
   block(sofa,'#975546',0,.34,0,2.52,.48,.78)
   block(sofa,'#b76d57',0,.72,-.35,2.54,.76,.22)
   for(const side of [-1,1]){
@@ -112,18 +133,40 @@ function livingRoom(g:T.Group){
     block(sofa,'#d69a79',side*.55,.59,.07,1.05,.20,.68)
     block(sofa,side<0?'#537a78':'#e7b76e',side*.78,.83,-.17,.45,.40,.19).rotation.z=side*.17
   }
-  framedPrint(g,-2.45,2.01,-3.095,1.13,.79,0)
-  tube(g,teak,-3.55,.63,1.99,.031,1.25)
-  tube(g,brass,-3.55,.09,1.99,.20,.095)
+  block(sofa,'#648a88',.94,.739,.14,.31,.078,.62)
+  block(sofa,'#678e8d',.94,.505,.46,.31,.45,.056)
+  for(const x of [.817,.86,1.052])block(sofa,'#e4bf88',x,.742,.14,.016,.086,.62)
+  framedPrint(g,-3.15,2.01,-3.68,1.13,.79,0)
+  tube(g,teak,-4.97,.70,2.22,.034,1.39)
+  tube(g,brass,-4.97,.09,2.22,.21,.095)
   const shade=new T.Mesh(new T.CylinderGeometry(.15,.25,.31,16),new T.MeshBasicMaterial({color:'#f9cd8e'}))
-  shade.position.set(-3.55,1.33,1.99);g.add(shade)
-  plant(g,-3.38,0,2.65,1.04)
+  shade.position.set(-4.97,1.51,2.22);g.add(shade)
+  plant(g,-4.96,0,3.01,1.13)
   doubleBed(g)
+  // Inlaid panel behind the bed, mounted on the right wall.
+  const alcove=new T.Group()
+  alcove.position.set(5.28,0,.65);alcove.rotation.y=-Math.PI/2;g.add(alcove)
+  block(alcove,'#78958c',0,1.81,0,3.50,2.46,.055)
+  for(const x of [-1.72,1.72])block(alcove,'#e3c299',x,1.82,.04,.042,2.42,.035)
+  for(const y of [.62,3.01])block(alcove,'#e3c299',0,y,.04,3.47,.042,.035)
+  framedPrint(alcove,-.40,2.13,.055,.60,.74,1)
+  framedPrint(alcove,.37,2.13,.055,.60,.74,0)
+  // Bedside record table, plate of keys and two worn album sleeves.
+  const table=new T.Group()
+  table.position.set(4.93,0,2.61);table.rotation.y=-Math.PI/2;g.add(table)
+  for(const x of [-.26,.26])for(const z of [-.21,.21])tube(table,teak,x,.21,z,.035,.42)
+  block(table,teak,0,.50,0,.70,.44,.57)
+  block(table,'#754e3c',0,.50,.296,.60,.27,.026)
+  for(let i=0;i<8;i++)block(table,['#777c71','#ba8163','#c6ab8c'][i%3],-.22+i*.046,.50,.32,.035,.21,.039)
+  block(table,'#65564d',0,.748,.014,.52,.062,.40)
+  tube(table,'#303a3b',-.024,.79,.015,.14,.018)
+  tube(table,'#bb8964',-.024,.804,.015,.043,.012)
+  rod(table,brass,[.19,.79,-.11],[.062,.813,.024],.010)
 }
 
 function makeFireplace(room:T.Group){
   const hearth=new T.Group()
-  hearth.name='Lit tiled fireplace';hearth.position.set(-2.42,0,-2.91);room.add(hearth)
+  hearth.name='Lit tiled fireplace';hearth.position.set(-3.14,0,-3.55);room.add(hearth)
   const tile='#bc806b',trim='#deb68d'
   block(hearth,'#5d4948',0,.63,-.04,1.99,1.19,.36)
   block(hearth,'#352f35',0,.64,.151,1.48,.92,.042)
@@ -177,73 +220,133 @@ function makeFireplace(room:T.Group){
 
 function bayWindow(room:T.Group){
   const window=new T.Group()
-  window.position.set(-3.91,1.99,-.40);window.rotation.y=Math.PI/2;room.add(window)
-  block(window,teak,0,0,0,2.64,1.49,.075)
-  card(window,'palmetto-bay-view',0,0,.055,2.44,1.30,0,(c,w,h)=>{
-    const sky=c.createLinearGradient(0,0,0,h)
-    sky.addColorStop(0,'#7f82a5');sky.addColorStop(.60,'#edac88');sky.addColorStop(1,'#e3b092')
-    c.fillStyle=sky;c.fillRect(0,0,w,h)
-    c.fillStyle='#fadcab';c.beginPath();c.arc(w*.70,h*.43,h*.16,0,2*Math.PI);c.fill()
-    const heights=[.20,.28,.17,.38,.31,.22,.45,.34,.12,.26,.17,.32]
-    for(let i=0;i<heights.length;i++){
-      const x=i*w/12,top=h*(.72-heights[i])
-      c.fillStyle=i%2?'#68627b':'#746e82';c.fillRect(x,top,w*.065,h*.72-top)
-      c.fillStyle='#e7c092'
-      for(let k=0;k<4;k++)c.fillRect(x+w*.02,top+h*.038+k*h*.043,w*.026,h*.015)
-    }
-    c.fillStyle='#819b9d';c.fillRect(0,h*.72,w,h*.28)
-    c.fillStyle='#d7bb9e'
-    for(let k=0;k<15;k++)c.fillRect(w*((k*7%19)/20),h*(.77+.06*(k%3)),w*.067,h*.011)
-  })
-  for(const x of [-.42,.42])block(window,linen,x,0,.079,.046,1.34,.035)
-  block(window,linen,0,.07,.079,2.48,.049,.035)
-  block(window,teak,0,-.75,.075,2.75,.10,.24)
-  rod(window,brass,[-1.51,.82,.12],[1.51,.82,.12],.024)
+  window.position.set(-5.31,2.045,-.44);window.rotation.y=Math.PI/2;room.add(window)
+  // Transparent glazing leaves a true line of sight through the wall to the city.
+  const pane=new T.Mesh(new T.PlaneGeometry(2.86,1.43),new T.MeshStandardMaterial({
+    color:'#abc7bc',transparent:true,opacity:.085,roughness:.16,depthWrite:false,side:T.DoubleSide
+  }))
+  pane.position.z=.024;window.add(pane)
+  for(const x of [-1.46,1.46])block(window,teak,x,0,0,.091,1.56,.13)
+  for(const y of [-.742,.742])block(window,teak,0,y,0,2.98,.091,.13)
+  for(const x of [-.485,.485])block(window,linen,x,0,.079,.046,1.42,.035)
+  block(window,linen,0,.18,.079,2.88,.044,.035)
+  block(window,teak,0,-.79,.075,3.16,.10,.29)
+  rod(window,brass,[-1.72,.87,.12],[1.72,.87,.12],.024)
   for(const side of [-1,1])for(let i=0;i<4;i++){
-    const x=side*(1.27-i*.088)
+    const x=side*(1.57-i*.088)
     block(window,i%2?'#be876f':'#cc9981',x,.05,.12+i%2*.021,.109,1.53,.058)
   }
+}
+
+function breakfastNook(room:T.Group){
+  const nook=new T.Group()
+  nook.name='Breakfast nook for two'
+  nook.position.set(-3.55,0,HOME_WALLS.front-1.04);room.add(nook)
+  tube(nook,teak,0,.72,0,.65,.085)
+  tube(nook,brass,0,.38,0,.058,.63)
+  tube(nook,dark,0,.077,0,.32,.085)
+  for(const side of [-1,1]){
+    const chair=new T.Group()
+    chair.position.set(side*.84,0,0);chair.rotation.y=-side*Math.PI/2;nook.add(chair)
+    for(const x of [-.17,.17])for(const z of [-.17,.17])tube(chair,teak,x,.23,z,.027,.43)
+    block(chair,'#638277',0,.44,0,.45,.095,.42)
+    for(const x of [-.17,.17])rod(chair,teak,[x,.43,-.17],[x,.85,-.23],.024)
+    block(chair,'#78968a',0,.76,-.21,.43,.16,.067)
+    const mug=new T.Group();mug.position.set(side*.34,.766,side*.12);nook.add(mug)
+    tube(mug,side<0?'#ce886a':'#729891',0,.067,0,.065,.132)
+    tube(mug,'#624634',0,.137,0,.050,.004)
+    const handle=new T.Mesh(new T.TorusGeometry(.047,.010,6,14),new T.MeshStandardMaterial({color:side<0?'#ce886a':'#729891'}))
+    handle.position.set(side*.070,.073,0);mug.add(handle)
+  }
+  oval(nook,'#94715c',.009,.778,.03,.15,.047,.10)
+  for(let i=0;i<3;i++)oval(nook,i%2?'#d79f66':'#cfb087',Math.cos(i*2.5)*.075,.838,.03+Math.sin(i)*.04,.055,.048,.055)
+
+  const bench=new T.Group()
+  bench.name='Reading bench';bench.position.set(3.22,0,HOME_WALLS.front-.37);bench.rotation.y=Math.PI;room.add(bench)
+  for(const x of [-.76,.76])for(const z of [-.17,.17])block(bench,teak,x,.20,z,.08,.37,.08)
+  block(bench,teak,0,.41,0,1.86,.12,.56)
+  block(bench,'#9cad93',0,.50,0,1.82,.11,.53)
+  for(const x of [-.76,-.66])block(bench,'#e0c398',x,.561,0,.045,.014,.51)
+  block(bench,'#506d71',.51,.589,.04,.29,.045,.20).rotation.y=.25
+  block(bench,'#c19f83',.49,.626,.02,.26,.034,.18).rotation.y=.08
+  plant(room,4.37,0,HOME_WALLS.front-.40,1.18)
+  const gallery=new T.Group()
+  gallery.position.set(3.22,0,HOME_WALLS.front-.03);gallery.rotation.y=Math.PI;room.add(gallery)
+  framedPrint(gallery,0,1.78,.012,1.13,.65,1)
 }
 
 export function makeHome(scene:T.Scene){
   const room=new T.Group()
   room.name='Jason and Lucia’s apartment';scene.add(room)
   const plaster='#e6b99b', lower='#8baaa1'
-  block(room,'#a77956',0,-.13,0,8.35,.23,6.65)
-  for(let i=0;i<15;i++){
-    const z=-3.08+i*.44
-    block(room,['#bd8c68','#bc8867','#c89670'][i%3],0,.001,z,8.15,.025,.423)
-    for(const x of [-2.6,-.2,2.2])block(room,'#a77a5d',x+(i%2)*.83,.016,z,.011,.008,.41)
+  const {left,right,front,back}=HOME_WALLS
+  const depth=front-back,width=right-left,mid=(back+front)/2
+  // Keep room-sized faces in metre-scale tiles. Long triangles through the near
+  // plane can spill across the screen on software WebGL, particularly underfoot.
+  function panel(color:string,x:number,y:number,z:number,w:number,h:number,d:number){
+    const geo=new T.BoxGeometry(w,h,d,Math.ceil(w/1.55),Math.ceil(h/1.55),Math.ceil(d/1.55))
+    const mesh=new T.Mesh(geo,paint(color))
+    mesh.position.set(x,y,z);room.add(mesh)
   }
-  for(const side of [-1,1]){
-    block(room,plaster,side*4.05,1.58,-.04,.19,3.18,6.53)
-    block(room,lower,side*3.94,.47,-.04,.06,.96,6.53)
-    block(room,linen,side*3.89,.98,-.04,.08,.065,6.53)
+  panel('#a77956',0,-.13,mid,width+.29,.23,depth+.28)
+  const rows=Math.ceil(depth/.43),pitch=depth/rows
+  for(let i=0;i<rows;i++){
+    const z=back+(i+.5)*pitch
+    panel(['#b98d6d','#c59879','#bd906f'][i%3],0,.001,z,width+.16,.025,pitch-.012)
+    for(const x of [-4.1,-1.91,.28,2.47])panel('#aa7f64',x+(i%3)*.47,.016,z,.012,.008,.414)
   }
-  block(room,plaster,0,1.58,-3.24,8.23,3.18,.20)
-  block(room,lower,0,.49,-3.12,8.04,.96,.04)
-  block(room,linen,0,1.00,-3.10,8.04,.07,.06)
-  // Small ceiling light pendants keep the cutaway roof open for the game camera.
-  for(const x of [-2.5,2.5]){
+  // Left wall is framed around the actual bay window opening.
+  panel(plaster,right+.10,1.64,mid,.20,3.28,depth+.12)
+  for(const [z1,z2] of [[back,-1.90],[1.02,front]]){
+    panel(plaster,left-.10,1.64,(z1+z2)*.5,.2,3.28,z2-z1)
+  }
+  panel(plaster,left-.10,.652,-.44,.20,1.304,2.92)
+  panel(plaster,left-.10,3.03,-.44,.20,.50,2.92)
+  for(const x of [left,right]){
+    const inward=-Math.sign(x)
+    panel(lower,x+inward*.02,.47,mid,.06,.96,depth)
+    panel(linen,x+inward*.06,.98,mid,.08,.065,depth)
+    panel(teak,x+inward*.05,.071,mid,.07,.14,depth)
+    panel('#dabf9c',x+inward*.03,3.21,mid,.16,.13,depth)
+  }
+  for(const z of [back,front]){
+    const inward=z===back?1:-1
+    panel(plaster,0,1.64,z-inward*.10,width+.29,3.28,.20)
+    panel(lower,0,.49,z+inward*.015,width+.02,.96,.04)
+    panel(linen,0,1.0,z+inward*.038,width+.02,.07,.06)
+    panel(teak,0,.071,z+inward*.038,width+.02,.14,.06)
+    panel('#dabf9c',0,3.21,z+inward*.030,width+.21,.13,.16)
+  }
+  panel('#ece3d0',0,3.36,mid,width+.27,.16,depth+.24)
+  for(const z of [back+2.83,front-2.57])panel('#d7c7ac',0,3.25,z,width+.06,.095,.13)
+  for(const x of [-3.21,3.22]){
     tube(room,dark,x,3.19,-1.62,.012,.62)
     const shade=new T.Mesh(new T.ConeGeometry(.31,.27,20),new T.MeshBasicMaterial({color:'#e9ab73'}))
     shade.position.set(x,2.84,-1.62);room.add(shade)
     oval(room,'#ffe5af',x,2.73,-1.62,.20,.047,.20)
   }
-  block(room,teak,0,1.16,-3.09,1.41,2.35,.12)
-  block(room,'#4b7472',0,1.10,-3.00,1.17,2.19,.09)
-  for(const y of [.61,1.49])block(room,'#658883',0,y,-2.936,.86,.71,.031)
-  oval(room,brass,.43,1.02,-2.88,.055,.055,.053)
-  lettering(room,'18','PALMETTO LANE',0,1.63,-2.904,.52,.28,0,'#365857')
-  block(room,'#a97655',.06,.03,-2.53,1.37,.042,.63)
-  rug(room);livingRoom(room);kitchen(room);bayWindow(room)
+  const entry=new T.Group();entry.position.z=-.62;room.add(entry)
+  block(entry,teak,0,1.16,-3.09,1.41,2.35,.12)
+  block(entry,'#4b7472',0,1.10,-3.00,1.17,2.19,.09)
+  for(const y of [.61,1.49])block(entry,'#658883',0,y,-2.936,.86,.71,.031)
+  oval(entry,brass,.43,1.02,-2.88,.055,.055,.053)
+  lettering(entry,'18','PALMETTO LANE',0,1.63,-2.904,.52,.28,0,'#365857')
+  block(entry,'#a97655',.06,.03,-2.53,1.37,.042,.63)
+  // The pair leave their cap and spare car key on hooks beside the door.
+  block(entry,teak,-1.24,1.49,-3.075,.78,.15,.095)
+  for(const x of [-1.47,-1.20,-.98])rod(entry,brass,[x,1.48,-3.0],[x,1.49,-2.91],.021)
+  oval(entry,'#4f5356',-1.47,1.48,-2.89,.149,.122,.095)
+  oval(entry,'#4c494b',-1.47,1.404,-2.82,.153,.033,.118)
+  tube(entry,brass,-.98,1.40,-2.915,.018,.13)
+  block(entry,'#b86d68',-.98,1.31,-2.915,.064,.088,.029)
+  rug(room);livingRoom(room);kitchen(room);bayWindow(room);breakfastNook(room)
   const updateFire=makeFireplace(room)
   bakePaint(room)
-  const ambient=new T.HemisphereLight('#ffe8c9','#bb9588',1.92)
-  const sun=new T.DirectionalLight('#ffe5bb',2.15);sun.position.set(-2,5,4)
-  const lamp=new T.PointLight('#ffc38d',1.7,4,2);lamp.position.set(-3.42,1.46,1.99)
+  const ambient=new T.HemisphereLight('#e9eff0','#a3948b',1.60)
+  const sun=new T.DirectionalLight('#f5e7cf',1.78);sun.position.set(-6,5,3)
+  const lamp=new T.PointLight('#ffc38d',1.7,4,2);lamp.position.set(-4.77,1.49,2.20)
   scene.add(ambient,sun,lamp)
-  scene.background=new T.Color('#584e54')
+
   return updateFire
 }
 
@@ -270,4 +373,3 @@ export function addHomeFront(scene:T.Scene){
   block(facade,'#d5b598',0,.095,2.85,4.55,.18,1.02)
   bakePaint(facade)
 }
-

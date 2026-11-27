@@ -6,6 +6,8 @@ import { makeDistrict } from './road-district'
 import { makeMark } from './road-marks'
 import { createFriends } from './friends'
 import { addHomeFront, makeHome } from './home-art'
+import { makeHomeGarden } from './home-garden'
+import { HOME_WALLS } from './home-layout'
 import type { StagingFrame } from './campaign'
 
 function headlamps(car:T.Group){
@@ -60,6 +62,7 @@ export function createRoadWorld(canvas:HTMLCanvasElement){
   addHomeFront(scene)
   const interior=new T.Scene()
   const updateFire=makeHome(interior)
+  const setHomeWeather=makeHomeGarden(interior)
   const player=hatchback(undefined,true,true);scene.add(player)
   const hinge=player.getObjectByName('Driver door hinge')!
   const placeFriends=createFriends(scene,interior,player)
@@ -132,6 +135,7 @@ export function createRoadWorld(canvas:HTMLCanvasElement){
     const portrait=camera.aspect<.9
     const wet=!preview&&f.rain
     if(lastRain!==wet){
+      setHomeWeather(wet)
       fog.color.set(wet?'#899ba7':'#c99393');fog.near=wet?23:55;fog.far=wet?88:160
       sky.material.uniforms.horizon.value.set(wet?'#a6b5ba':'#ffc3a0')
       sky.material.uniforms.zenith.value.set(wet?'#657785':'#77749d')
@@ -154,13 +158,20 @@ export function createRoadWorld(canvas:HTMLCanvasElement){
       cameraGoal.set(-34.8,portrait?2.8:2.05,-35.9)
       lookGoal.set(-41.7,portrait?1.16:1.28,portrait?-42.8:-39.7)
     }else if(inside && stage){
-      // An open-front cutaway keeps the exit and furnishings visible as the lead walks.
       if(cinematic){
         cameraGoal.set(1.12,1.62,4.58)
         lookGoal.set(portrait?-.08:-.47,1.06,1.10)
       }else{
-        cameraGoal.set(stage.x*.35,portrait?3.1:3.45,6.15+stage.z*.20)
-        lookGoal.set(stage.x*(portrait?.78:.38),.89,stage.z*(portrait?.67:.34)-.24)
+        // Shorten the indoor follow shot near the front wall. Looking down and
+        // sideways there keeps the lead visible beneath the ceiling.
+        const cameraZ=Math.min(stage.z+4.65,HOME_WALLS.front-.25)
+        const clearance=cameraZ-stage.z
+        const close=1-T.MathUtils.smoothstep(clearance,.35,3.3)
+        const sideStep=(1.8-stage.x*.62)*close
+        const cameraX=T.MathUtils.clamp(stage.x*.79+sideStep,HOME_WALLS.left+.50,HOME_WALLS.right-.50)
+        cameraGoal.set(cameraX,2.52+.36*close,cameraZ)
+        const lookAhead=T.MathUtils.lerp(1.38,portrait?.16:.52,close)
+        lookGoal.set(stage.x*(portrait?.98:.84),1.12,stage.z-lookAhead)
       }
     }else{
       player.position.set(f.x,.015,-f.d);player.rotation.y=-f.heading

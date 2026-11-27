@@ -1,5 +1,6 @@
 import { BoxGeometry, Group, MathUtils, Mesh, MeshStandardMaterial, TorusGeometry, type Object3D, type Scene } from 'three'
 import { makeFigure } from '../characters/figurines'
+import { HOME_BED } from './home-layout'
 import { block, contact } from './road-art'
 import type { DriveFrame } from './types'
 import type { StagingFrame } from './campaign'
@@ -39,6 +40,10 @@ export function createFriends(scene:Scene,room:Scene,player:Group) {
   const lucia=makeFigure('lucia','#d02c70','#bf896a')
   const jason=makeFigure('jason','#f3e4c6','#d89972')
   const friend=makeFigure('rider','#7c96bc','#b78060')
+  const restingPlace=new Group()
+  restingPlace.position.set(HOME_BED.x,0,HOME_BED.z)
+  restingPlace.rotation.y=HOME_BED.yaw
+  room.add(restingPlace)
   lucia.g.name='Lucia Caminos'
   jason.g.name='Jason Duval'
   friend.g.name='Their injured friend'
@@ -82,10 +87,11 @@ export function createFriends(scene:Scene,room:Scene,player:Group) {
     }
     if(s?.inside){
       place(lead,room,s.x,.042+Math.abs(swing)*.045,s.z,s.yaw)
-      place(partner,room,-1.55,.045,-1.18,.65)
+      place(partner,room,-3.38,.045,-.45,1.18)
       if(friend.g.visible){
-        place(friend,room,3.14,.94,1.30,0,.8)
-        friend.g.rotation.x=-1.47
+        // The far pillow is at (-.61, -.90) in the bed's own x/z frame.
+        place(friend,restingPlace,-.61,.92,.46,0)
+        friend.g.rotation.x=-1.40
       }
       return
     }
