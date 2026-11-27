@@ -10,7 +10,7 @@ import '@fontsource/barlow-condensed/latin-900.css'
 import './driving.css'
 
 interface DriveActions {
-  intro(mission: Mission): void
+  intro(mission: Mission): boolean
   use(): void
   swap(): void
   retryCheckpoint(): void
@@ -67,12 +67,13 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
 
   function menu(p: Progress) {
     progress = p
-    active = nextMission()
+    active = p.drives?.find(save => unlocked(save.checkpoint.frame.mission))?.checkpoint.frame.mission ?? nextMission()
     const route = routes[active]
     const others = missions.map(m => {
       const done = p.completed.includes(m)
       const text = m === 5 ? 'Open city' : `Mission ${m}`
-      const state = done ? 'Completed' : unlocked(m) ? 'Available' : `After mission ${m - 1}`
+      const state = p.drives?.some(s => s.checkpoint.frame.mission === m) ? 'Resume checkpoint'
+        : done ? 'Completed' : unlocked(m) ? 'Available' : `After mission ${m - 1}`
       return `<button type="button" class="rr-route" data-route="${m}" ${unlocked(m) ? '' : 'disabled'}><span>${text}</span><strong>${routes[m].title}</strong><small>${state}</small></button>`
     }).join('')
     surface('menu', `<section class="rr-cover"><div class="rr-menu-panel">
@@ -80,7 +81,8 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
       <h1 class="rr-wordmark" aria-label="Road Rage: India">Road<br>Rage<span>India</span></h1>
       <div class="rr-feature"><p class="rr-meta">${active === 5 ? 'Free roam unlocked' : `Mission ${active} of 4`}</p>
       <h2>${route.title}</h2><p>${route.story}</p>
-      ${button('brief', active === 5 ? 'Enter free roam' : 'Start mission', 'rr-primary')}</div>
+      ${button('brief', p.drives?.some(s => s.checkpoint.frame.mission === active) ? 'Resume checkpoint'
+        : active === 5 ? 'Enter free roam' : 'Start mission', 'rr-primary')}</div>
       <details class="rr-drawer"><summary>Mission list <small>${p.completed.length} / 4</small></summary>${others}</details>
       ${p.completed.length || p.xp || p.cash ? `<p class="rr-wallet">${money(p.cash)} &nbsp;·&nbsp; ${p.xp} XP &nbsp;·&nbsp; ${p.reputation} rep</p>` : ''}
       ${button('reset', 'Reset game', 'rr-text')}
@@ -98,7 +100,7 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     checkpointNoticeUntil = -1
     page = 0
     line = 0
-    actions.intro(m)
+    if (actions.intro(m)) return
     if (m === 5) launch()
     else {
       const shot = chapters[m]

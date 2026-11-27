@@ -1,4 +1,4 @@
-import type { DriveEngine, DriveFrame, DriveInput, Mission } from './types'
+import type { DriveEngine, DriveFrame, DriveInput, Mission, MissionCheckpoint } from './types'
 import { actor, checkpointBay, cityTraffic, eventNames, events, inCheckpointBay, onRoad, routeMarks, starts, streetEventObjects, target } from './routes'
 import type { Actor, StreetEvent } from './routes'
 import { fastbackHalfLength, fastbackHalfWidth, parkingLock } from './handling'
@@ -23,16 +23,6 @@ const firstApproach: Partial<Record<Mission, RestartPoint>> = {
   2: ['Market approach', -3.5, 10],
   3: ['Rainy waterfront', -3.5, 13],
   4: ['Police checkpoint approach', -3.5, 27],
-}
-
-interface MissionCheckpoint {
-  label: string
-  frame: DriveFrame
-  stage: number
-  stageTime: number
-  crossingAt?: number
-  signalEpoch: number
-  rewarded: Set<string>
 }
 
 class StreetDrive implements DriveEngine {
@@ -73,18 +63,27 @@ class StreetDrive implements DriveEngine {
   }
 
   get checkpointLabel() { return this.savedCheckpoint?.label }
+  get sectionCheckpoint() { return this.savedCheckpoint }
 
   private saveCheckpoint([label, x, d]: RestartPoint) {
+    const { actors: _actors, marks: _marks, ...frame } = this.frame
     this.savedCheckpoint = {
-      label, frame: structuredClone({ ...this.frame, x, d, heading: 0, speed: 0, actors: [] }),
+      label, frame: structuredClone({ ...frame, x, d, heading: 0, speed: 0 }),
       stage: this.stage, stageTime: this.stageTime, crossingAt: this.crossingAt,
-      signalEpoch: this.signalEpoch, rewarded: new Set(this.rewarded),
+      signalEpoch: this.signalEpoch, rewarded: [...this.rewarded],
     }
   }
 
   retryCheckpoint() {
     const saved = this.savedCheckpoint
     if (!saved || this.frame.status !== 'failed') return false
+    return this.restoreCheckpoint(saved)
+  }
+
+  restoreCheckpoint(saved: MissionCheckpoint) {
+    if (saved.frame.mission !== this.frame.mission || this.frame.mission === 5) return false
+    this.savedCheckpoint = saved
+    this.approaching = saved.stage === 0 && saved.frame.d === 0 ? firstApproach[this.frame.mission] : undefined
     Object.assign(this.frame, structuredClone(saved.frame))
     this.stage = saved.stage
     this.stageTime = saved.stageTime

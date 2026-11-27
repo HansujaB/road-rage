@@ -7,6 +7,8 @@ const speed = (page: Page) => page.locator('[data-value="speed"]')
 
 async function savedCareer(page: Page, completed: number[]) {
   await page.addInitScript(finished => {
+    if (sessionStorage.getItem('test-career-seeded')) return
+    sessionStorage.setItem('test-career-seeded', '1')
     localStorage.setItem('road-rage-india.career.v1', JSON.stringify({
       completed: finished, cash: 6000, reputation: 24, xp: 400
     }))
@@ -251,7 +253,10 @@ test('retry from checkpoint puts Jason back at the monsoon diversion after stall
   await savedCareer(page, [1, 2])
   await page.setViewportSize({ width: 800, height: 500 })
   await startIntro(page)
-  const readCareer = () => page.evaluate(() => localStorage.getItem('road-rage-india.career.v1'))
+  const readCareer = () => page.evaluate(() => {
+    const { completed, cash, xp, reputation } = JSON.parse(localStorage.getItem('road-rage-india.career.v1')!)
+    return { completed, cash, xp, reputation }
+  })
   const originalCareer = await readCareer()
   await skipIntro(page)
   await leaveHomeAndBoard(page, { home: true })
@@ -279,8 +284,17 @@ test('retry from checkpoint puts Jason back at the monsoon diversion after stall
     await expect(page.locator('[data-value="target"]')).toContainText('Turn left')
     await expect(speed(page)).toHaveText('0')
     await expect(page.locator('[data-value="state"]')).toContainText('Lights on')
-    expect(await readCareer()).toBe(originalCareer)
+    expect(await readCareer()).toEqual(originalCareer)
   }
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Leave drive' }).click()
+  await expect(page.getByRole('button', { name: 'Resume checkpoint', exact: true })).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Resume checkpoint', exact: true }).click()
+  await expect(stage(page)).toHaveAttribute('data-screen', 'hud')
+  await expect(page.locator('[data-value="target"]')).toContainText('Turn left')
+  await expect(page.locator('[data-value="state"]')).toContainText('Lights on')
+  expect(await readCareer()).toEqual(originalCareer)
 })
 
 test('Lucia stops in the checkpoint bay, presents the papers and waits for the ambulance', async ({ page }) => {
@@ -390,10 +404,11 @@ test.describe('Reset game', () => {
 
       const openReset = (entry === 'pause' ? pauseMenu : stage(page)).getByRole('button', { name: 'Reset game', exact: true })
       const confirmation = page.getByRole('dialog', { name: 'Reset game?', exact: true })
+      const beforeReset = await page.evaluate(key => localStorage.getItem(key), careerKey)
       await openReset.click()
       await confirmation.getByRole('button', { name: 'Cancel' }).click()
       await expect(confirmation).toBeHidden()
-      expect(await page.evaluate(key => localStorage.getItem(key), careerKey)).toBe(career)
+      expect(await page.evaluate(key => localStorage.getItem(key), careerKey)).toBe(beforeReset)
       if (entry === 'pause') {
         await pauseMenu.getByRole('button', { name: 'Keep driving' }).click()
         await expect(stage(page)).toHaveAttribute('data-screen', 'hud')
@@ -428,6 +443,6 @@ test.describe('phone driver', () => {
     })
     await page.getByRole('button', { name: 'Pause', exact: true }).tap()
     await page.getByRole('button', { name: 'Leave drive' }).tap()
-    await expect(page.getByRole('button', { name: 'Start mission' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Resume checkpoint', exact: true })).toBeVisible()
   })
 })

@@ -47,18 +47,33 @@ function launch() {
   const audioButton = pauseSheet.querySelector<HTMLButtonElement>('[data-audio]')!
 
   function mute() { audioButton.textContent = sound.mute() ? 'Enable sound' : 'Mute sound' }
+  function saveProgress() {
+    try { storage?.setItem(progressKey, JSON.stringify(progress)) } catch { /* This session keeps its career. */ }
+  }
+  function saveSection() {
+    const checkpoint = driving?.sectionCheckpoint
+    if (!checkpoint || stage?.phase !== 'driving') return
+    const previous = progress.drives?.[0]
+    if (previous?.checkpoint === checkpoint && previous.seen.length === seen.size) return
+    const otherDrives = progress.drives?.filter(s => s.checkpoint.frame.mission !== checkpoint.frame.mission) ?? []
+    progress.drives = [{ checkpoint, seen: [...seen] }, ...otherDrives]
+    saveProgress()
+  }
   function settle() {
     if (!driving || !needsReport) return 0
     needsReport = false
     const settled = settleDrive(driving.frame, progress)
     progress = settled.progress
-    try { storage?.setItem(progressKey, JSON.stringify(progress)) } catch { /* This session keeps its career. */ }
+    if (progress.drives) progress.drives = progress.drives.filter(s => s.checkpoint.frame.mission !== driving!.frame.mission)
+    saveProgress()
     return settled.payout
   }
   function leave() {
     if (pauseSheet.open) pauseSheet.close()
     paused = false
-    settle()
+    // A saved drive banks its XP and fines once, when the player finishes it.
+    if (driving?.sectionCheckpoint) needsReport = false
+    else settle()
     driving = undefined
     stage = undefined
     encounter = undefined
@@ -101,7 +116,7 @@ function launch() {
     if (!pauseSheet.open) pauseSheet.showModal()
   }
   function intro(mission: Mission) {
-    if (!canDrive(mission, progress)) { leave(); return }
+    if (!canDrive(mission, progress)) { leave(); return false }
     controls.reset()
     stage = beginChapter(mission)
     driving = chapterEngine(mission)
@@ -111,6 +126,16 @@ function launch() {
     needsReport = false
     lastTime = performance.now()
     sound.quiet()
+    const saved = progress.drives?.find(s => s.checkpoint.frame.mission === mission)
+    if (!saved || !driving.restoreCheckpoint(saved.checkpoint)) return false
+    for (const index of saved.seen) seen.add(index)
+    Object.assign(stage, { phase: 'driving', inside: false, seat: 1 })
+    needsReport = true
+    controls.reset(driving.frame)
+    sound.start()
+    showDrivingHud()
+    canvas.focus({ preventScroll: true })
+    return true
   }
   function start(mission: Mission) {
     if (!stage || stage.mission !== mission || !driving) return
@@ -145,6 +170,7 @@ function launch() {
     if (!encounter || !driving || !stage) return
     seen.add(encounter.index)
     if (stage.mission === 4 && encounter.index === 3) driving.presentCheckpointPapers()
+    saveSection()
     encounter = undefined
     controls.release()
     lastTime = performance.now()
@@ -190,6 +216,7 @@ function launch() {
         if (stage.seat === 1) {
           controls.reset()
           needsReport = true
+          saveSection()
           showDrivingHud()
         } else if (stage.phase !== 'intro') {
           ui.foot(stage, usePrompt(stage))
@@ -200,6 +227,7 @@ function launch() {
         const input = controls.read()
         if (stage.mission === 4 && !seen.has(3)) input.interact = false
         driving.step(elapsed, input)
+        saveSection()
         sound.update(driving.frame, input)
         if (driving.frame.status !== 'driving') {
           sound.quiet()

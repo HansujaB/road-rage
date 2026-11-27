@@ -65,15 +65,28 @@ export interface DriveFrame extends RoadPoint {
   rank: Rank
 }
 
+export interface MissionCheckpoint {
+  label: string
+  frame: Omit<DriveFrame, 'actors' | 'marks'>
+  stage: number
+  stageTime: number
+  crossingAt?: number
+  signalEpoch: number
+  rewarded: string[]
+}
+
 export interface DriveEngine {
   frame: DriveFrame
   readonly checkpointLabel: string | undefined
+  readonly sectionCheckpoint: MissionCheckpoint | undefined
+  restoreCheckpoint(saved: MissionCheckpoint): boolean
   retryCheckpoint(): boolean
   step(dt: number, input: DriveInput): void
   presentCheckpointPapers(): void
 }
 
 export interface Progress {
+  drives?: { checkpoint: MissionCheckpoint; seen: number[] }[]
   completed: number[]
   cash: number
   xp: number
