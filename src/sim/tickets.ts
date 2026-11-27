@@ -1,7 +1,5 @@
 import type { WorldEffect } from '../contracts'
-import { missingAcknowledgment } from '../fixtures'
-
-export const boardingBands = [missingAcknowledgment.band, 'BAND-02'] as const
+export const boardingBands = ['BAND-01', 'BAND-02'] as const
 export interface ScannerSettings { stamp: 'transmission' | 'boarding'; fileReceipt: boolean }
 export interface Admission { key: string; band: string; receiptId: string | null }
 export interface Ledger { entries: Admission[] }
@@ -65,7 +63,7 @@ export function stepCrossing(state: CrossingState, action: CrossingAction): Cros
   const transaction = dropped
     ? { ledger: state.ledger, outcome: 'request_lost' as const, receiptId: null, gateOpened: false }
     : admit(state.ledger, key, band, state.settings.fileReceipt)
-  // Lucia's first acknowledgment is lost. The second band's first request is lost.
+  // The first band's acknowledgment is lost. The second band's first request is lost.
   const confirmed = retry && transaction.outcome !== 'invalid'
   const { outcome, receiptId, gateOpened } = transaction
   const effects: WorldEffect[] = [{ type: 'scan' }]
@@ -90,6 +88,10 @@ export function faultyTrace(): CrossingState {
   return stepCrossing(stepCrossing(start, 'send').state, 'resend').state
 }
 
+function canonicalBand(value: string) {
+  return value === 'INEZ-01' || value === 'LUCIA-01' ? boardingBands[0] : value
+}
+
 /** Rebuild the checkpoint from its accepted sends. Rendering a restore emits no effects. */
 export function restoreCrossing(value: unknown): CrossingState | null {
   if (!value || typeof value !== 'object') return null
@@ -102,7 +104,7 @@ export function restoreCrossing(value: unknown): CrossingState | null {
   for (const attempt of saved.attempts) {
     state = stepCrossing(state, state.phase === 'ready' ? 'send' : 'resend').state
     const last = state.attempts.at(-1)
-    if (!last || !attempt || attempt.band !== last.band || attempt.key !== last.key ||
+    if (!last || !attempt || canonicalBand(attempt.band) !== last.band || canonicalBand(attempt.key) !== last.key ||
         attempt.outcome !== last.outcome || attempt.receiptId !== last.receiptId ||
         attempt.confirmed !== last.confirmed || attempt.gateOpened !== last.gateOpened) return null
   }

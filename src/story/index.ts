@@ -8,7 +8,7 @@ import {
 
 const openingCall = 'The curb by the cinema is full. Check the amber switchbox and see where the riders are going.'
 const pierCall = 'Your partner scanned one wristband. Why did the gate count two?'
-const traceCall = 'The lamp went out after I sent it. Can you tell whether the gate heard me?'
+const traceCall = 'The lamp went out after the scanner sent the request. Can you tell whether the gate got it?'
 const signOff = 'Two tickets. Two passengers. We’re clear.'
 const practice = practiceSteps()
 const practiceObjectives = [
@@ -28,13 +28,16 @@ const fault = faultyTrace()
 const [original, duplicate] = fault.attempts
 const faultLines = [
   `${original.key} · Scanner sent band ${original.band}.`,
-  `Ledger filed ${original.receiptId} and opened the gate.`,
-  'The acknowledgment was lost on the way back. The scanner received no confirmation.',
+  'The gate recorded one admission and opened. A reply left the gate book.',
+  'The reply was lost on the way back. The scanner received no confirmation.',
   `${duplicate.key} · Automatic retry filed ${duplicate.receiptId} and opened the gate again for the same band.`
+]
+const faultEffects: WorldEffect[][] = [
+  [{ type: 'scan' }], [{ type: 'gateOpened' }], [],
+  [{ type: 'scan' }, { type: 'gateOpened' }, { type: 'duplicate' }]
 ]
 const defaultSettings: ScannerSettings = { stamp: 'transmission', fileReceipt: false }
 const finalTick = 4
-const sampleInterval = 1.5
 const rushInterval = 1
 const departureDelay = 1.8
 
@@ -52,6 +55,7 @@ interface Checkpoint {
   firstSplit: number | null
   taxiResult: TaxiResult | null
   traceTick: number
+  bookChecked: boolean
   crossing: CrossingState
   taxiReplay: boolean
   departurePending: boolean
@@ -60,7 +64,7 @@ interface Checkpoint {
 function freshShift(): Checkpoint {
   return {
     revision: storyRevision, phase: 'booth', practiceTick: 0, splitA: initialRushSplit, rushTick: null,
-    firstSplit: null, taxiResult: null, traceTick: 0, crossing: newCrossing(defaultSettings),
+    firstSplit: null, taxiResult: null, traceTick: 0, bookChecked: false, crossing: newCrossing(defaultSettings),
     taxiReplay: false, departurePending: false
   }
 }
@@ -82,6 +86,7 @@ function restore(value: unknown): Checkpoint | null {
       !wholeBetween(saved.practiceTick, legacy ? finalTick : lastPracticeTick) || !validSplit(saved.splitA) ||
       (saved.rushTick !== null && !wholeBetween(saved.rushTick, finalTick)) ||
       (saved.firstSplit !== null && !validSplit(saved.firstSplit)) ||
+      (saved.bookChecked !== undefined && typeof saved.bookChecked !== 'boolean') ||
       !wholeBetween(saved.traceTick, finalTick) || typeof saved.taxiReplay !== 'boolean' ||
       typeof saved.departurePending !== 'boolean') return null
 
@@ -103,7 +108,8 @@ function restore(value: unknown): Checkpoint | null {
 
   return {
     revision: storyRevision, phase, practiceTick, splitA: saved.splitA, rushTick: saved.rushTick,
-    firstSplit: saved.firstSplit, taxiResult, traceTick: saved.traceTick, crossing, taxiReplay, departurePending
+    firstSplit: saved.firstSplit, taxiResult, traceTick: saved.traceTick, bookChecked: saved.bookChecked ?? false,
+    crossing, taxiReplay, departurePending
   }
 }
 
@@ -132,7 +138,7 @@ function scannerReceipt(crossing: CrossingState) {
     `Repaired test  ${crossing.admissions} admissions · ${crossing.confirmed.length} confirmations`,
     ...crossing.ledger.entries.map(({ band, receiptId }) => `${band}    ${receiptId}`),
     `Retry for ${boardingBands[0]} returned its existing receipt. Retry for ${boardingBands[1]} recorded its first admission.`,
-    'Idempotency means a retry with the same boarding number can return the filed receipt without opening the gate again.'
+    'In an API, the boarding number is an idempotency key. The server records the result with the work. A retry with the same key returns that result if it exists or processes the request once.'
   ].join('\n')
 }
 
@@ -158,9 +164,12 @@ function rushFeedback(run: TaxiRun | null, tick: number | null, firstSplit: numb
   return `A still has ${last.queueA} waiting. It received ${run.splitA} riders per minute and could board ${run.capacityA}.`
 }
 
-function crossingFeedback(crossing: CrossingState) {
-  if (crossing.phase === 'missing') return 'The confirmation light went dark. Wait, inspect the ledger, or resend.'
-  if (crossing.phase === 'failed') return 'The retry opened the gate a second time for one band. Inspect the entries or reset the test.'
+function crossingFeedback(crossing: CrossingState, bookChecked: boolean) {
+  if (crossing.phase === 'missing') return bookChecked ? ledgerInspection(crossing) :
+    'The confirmation light went dark. Check the gate book before resending.'
+  if (crossing.phase === 'failed') return crossing.settings.stamp === 'transmission'
+    ? 'The retry used a fresh transmission number, so the gate treated it as new work and admitted the same band twice. Reset and try the printed boarding number.'
+    : 'The retry reused the boarding number, but there was no receipt for the gate to return. The band was admitted twice. Reset and file the receipt on admission.'
   if (crossing.phase === 'complete') return 'Both bands are confirmed. Your partner is carrying the instruments aboard.'
   if (crossing.bandIndex === 1) return 'The ledger returned the filed receipt. The gate stayed closed. The next band is ready.'
   return 'Choose the number to stamp on each request and whether to file a receipt at admission.'
@@ -169,10 +178,22 @@ function crossingFeedback(crossing: CrossingState) {
 function ledgerInspection(crossing: CrossingState) {
   const last = crossing.attempts.at(-1)
   if (!last) return 'The test ledger is empty. Run a crossing to inspect its entries.'
-  if (last.outcome === 'request_lost') return `The ledger has no entry for ${last.band}. Its request never reached the gate.`
+  if (last.outcome === 'request_lost') return `The gate book has no entry for ${last.band}. In this test its request never reached the gate. What will the retry do?`
   if (last.outcome === 'duplicate') return `The ledger shows two admissions for ${last.band}. ${last.receiptId ? 'Compare the stamped numbers on the entries.' : 'There was no filed receipt to return on the retry.'}`
-  if (crossing.phase === 'missing') return `The ledger admitted ${last.band}${last.receiptId ? ` and filed ${last.receiptId}` : ' without filing a receipt'}. The confirmation never reached the scanner.`
+  if (crossing.phase === 'missing') return `The gate admitted ${last.band}${last.receiptId ? ` and filed ${last.receiptId}` : ' without filing a receipt'}. The confirmation never reached the scanner. What will the retry do?`
   return describeAttempt(last)
+}
+
+function traceFeedback(tick: number, bookChecked: boolean) {
+  switch (tick) {
+    case 0: return 'Send one request for the wristband to follow it through the gate.'
+    case 1: return 'The request has left the scanner. Follow it to the gate.'
+    case 2: return 'One admission opened the gate. Follow the reply back to the scanner.'
+    case 3: return bookChecked
+      ? `The book shows ${original.receiptId} for ${original.band}. Predict what happens when the scanner retries with a fresh transmission number.`
+      : 'The confirmation light is dark. Check the gate book before attempting a retry.'
+    default: return 'The retry used a fresh transmission number, so the gate counted the wristband twice. Continue to repair the scanner.'
+  }
 }
 
 export function createStory(saved: unknown, hooks: StoryHooks) {
@@ -196,6 +217,7 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
 
   function enter(phase: Phase, nextPanel: Panel) {
     state.phase = phase
+    state.bookChecked = false
     panel = nextPanel
     feedback = null
     elapsed = 0
@@ -211,7 +233,6 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
   function busy() {
     switch (state.phase) {
       case 'rush': return state.rushTick !== null && state.rushTick < finalTick
-      case 'trace': return state.traceTick < finalTick
       case 'ending': return state.departurePending
       default: return false
     }
@@ -223,8 +244,11 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
       case 'practice': return practiceObjectives[state.practiceTick]
       case 'rush': return 'Clear both taxi queues at the split box.'
       case 'promenade': return 'Follow the promenade to the pier scanner.'
-      case 'trace': return 'Find out why one wristband opened the gate twice.'
-      case 'crossing': return 'Get both wristbands through the ferry gate.'
+      case 'trace': return state.traceTick === 3 && !state.bookChecked
+        ? 'Check the gate book at the scanner.' : 'Find out why one wristband opened the gate twice.'
+      case 'crossing': return state.crossing.phase === 'missing'
+        ? state.bookChecked ? 'Resend the pending boarding request.' : 'Check the gate book at the scanner.'
+        : 'Get both wristbands through the ferry gate.'
       case 'ending': return state.departurePending ? 'Watch the last ferry.' : 'Shift complete. Visit the scanner to read your receipts or replay.'
     }
   }
@@ -236,14 +260,14 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
       case 'practice': return practiceFeedback[state.practiceTick]
       case 'rush': return rushFeedback(run, state.rushTick, state.firstSplit)
       case 'promenade': return 'Both taxi queues cleared. Your partner has reached the pier.'
-      case 'trace': return busy() ? 'Follow the request from scanner to ledger to gate.' : 'Two transmission numbers let the same wristband open the gate twice.'
-      case 'crossing': return crossingFeedback(state.crossing)
-      case 'ending': return state.departurePending ? crossingFeedback(state.crossing) : 'Your partner and the instruments are on their way home.'
+      case 'trace': return traceFeedback(state.traceTick, state.bookChecked)
+      case 'crossing': return crossingFeedback(state.crossing, state.bookChecked)
+      case 'ending': return state.departurePending ? crossingFeedback(state.crossing, false) : 'Your partner and the instruments are on their way home.'
     }
   }
 
   function view(): StoryView {
-    const { phase, practiceTick, splitA, rushTick, traceTick, crossing, taxiResult } = state
+    const { phase, practiceTick, splitA, rushTick, traceTick, bookChecked, crossing, taxiResult } = state
     const tick = phase === 'practice' ? practiceTick : phase === 'rush' ? rushTick ?? 0 : phase === 'trace' ? traceTick : 0
     const lesson = practice[practiceTick]
     const queue = phase === 'practice' ? lesson : phase === 'booth' ? practice[0] :
@@ -251,8 +275,12 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
     const admissions = phase === 'promenade' ? fault.admissions : phase === 'trace' ?
       (traceTick === finalTick ? fault.admissions : Number(traceTick >= 2)) : crossing.admissions
     const trace = phase === 'crossing' || phase === 'ending'
-      ? crossing.attempts.map(describeAttempt)
+      ? crossing.attempts.map((attempt, index) => crossing.phase === 'missing' && !bookChecked && index === crossing.attempts.length - 1
+        ? `${attempt.key} · ${attempt.band} · No confirmation` : describeAttempt(attempt))
       : faultLines.slice(0, traceTick)
+    const band = boardingBands[crossing.bandIndex]
+    const bookEntries = !bookChecked ? [] : phase === 'trace' ? fault.ledger.entries.slice(0, admissions) :
+      crossing.ledger.entries.filter(entry => entry.band === band)
     return {
       phase, panel, objective: objective(), caption, feedback: sceneFeedback(),
       queueA: queue.queueA, queueB: queue.queueB, splitA, tick, busy: busy(),
@@ -260,7 +288,7 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
       practice: { arrivalsA: lesson.arrivalsA, arrivalsB: lesson.arrivalsB, seatsA: lesson.seatsA,
         seatsB: lesson.seatsB, boardedA: lesson.boardedA, boardedB: lesson.boardedB },
       stamp: crossing.settings.stamp, fileReceipt: crossing.settings.fileReceipt,
-      admissions, band: boardingBands[crossing.bandIndex], trace, crossing: crossing.phase,
+      admissions, band, trace, bookChecked, bookEntries: bookEntries.map(entry => ({ ...entry })), crossing: crossing.phase,
       taxiReceipt: taxiReceipt(taxiResult), scannerReceipt: scannerReceipt(crossing)
     }
   }
@@ -306,6 +334,7 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
       enter('rush', 'routing')
       persist()
     } else if (panel === 'trace') {
+      if (state.traceTick !== finalTick) return
       enter('crossing', 'scanner')
       persist()
     } else if (panel === 'taxiReceipt' || panel === 'receipts') {
@@ -315,22 +344,29 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
   }
 
   function crossingAction(action: 'send' | 'resend' | 'wait' | 'inspect' | 'reset') {
-    if (panel === 'trace' && action === 'inspect' && !busy()) {
-      feedback = 'The first request reached the ledger. A fresh transmission number made its retry look like another admission.'
+    if (panel === 'trace' && action === 'inspect' && state.traceTick >= 3) {
+      state.bookChecked = true
+      persist()
       return
     }
     if (panel !== 'scanner') return
     if (action === 'inspect') {
-      feedback = ledgerInspection(state.crossing)
+      state.bookChecked = true
+      feedback = state.crossing.phase === 'missing' || state.crossing.phase === 'failed' ? null : ledgerInspection(state.crossing)
+      persist()
       return
     }
     if (action === 'wait') {
-      if (state.crossing.phase === 'missing') feedback = 'The scanner is still waiting for confirmation.'
+      if (state.crossing.phase === 'missing') feedback = state.bookChecked
+        ? 'The scanner is still waiting. Use what you found in the gate book to decide what a retry will do.'
+        : 'The scanner is still waiting. Check the gate book to see what it recorded.'
       return
     }
+    if (action === 'resend' && !state.bookChecked) return
     const next = stepCrossing(state.crossing, action)
     if (next.state === state.crossing) return
     state.crossing = next.state
+    state.bookChecked = next.state.phase === 'failed'
     feedback = action === 'reset' ? 'Test ledger cleared. Choose your settings and run another crossing.' : null
     if (next.state.phase === 'complete') {
       enter('ending', 'receipts')
@@ -419,6 +455,12 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
           persist(practice[state.practiceTick].effects)
         }
         return
+      case 'advanceTrace':
+        if (panel === 'trace' && state.traceTick < finalTick && (state.traceTick !== 3 || state.bookChecked)) {
+          state.traceTick++
+          persist(faultEffects[state.traceTick - 1])
+        }
+        return
       case 'rewind':
         if (panel === 'routing' && state.rushTick === finalTick && run?.cleared === false) {
           rewind()
@@ -469,13 +511,6 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
         if (state.rushTick === finalTick && run.cleared) finishRush(run)
         persist(run.ticks[state.rushTick - 1].effects)
         return
-      case 'trace':
-        state.traceTick++
-        if (state.traceTick === 1) persist([{ type: 'scan' }])
-        else if (state.traceTick === 2) persist([{ type: 'gateOpened' }])
-        else if (state.traceTick === finalTick) persist([{ type: 'scan' }, { type: 'gateOpened' }, { type: 'duplicate' }])
-        else persist()
-        return
       case 'ending':
         state.departurePending = false
         say(signOff)
@@ -488,7 +523,7 @@ export function createStory(saved: unknown, hooks: StoryHooks) {
     captionTime -= dtSeconds
     if (captionTime <= 0) caption = ''
     if (!busy()) return
-    const interval = state.phase === 'rush' ? rushInterval : state.phase === 'ending' ? departureDelay : sampleInterval
+    const interval = state.phase === 'rush' ? rushInterval : departureDelay
     elapsed += dtSeconds
     while (busy() && elapsed + 1e-9 >= interval) {
       elapsed = Math.max(0, elapsed - interval)

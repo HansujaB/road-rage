@@ -9,7 +9,7 @@ function shift(saved?: unknown) {
     effect: event => effects.push(event),
     save: snapshot => { checkpoint = JSON.parse(JSON.stringify(snapshot)) }
   })
-  return { ...story, effects, reload: () => shift(checkpoint) }
+  return { ...story, effects, reload: (transform = (snapshot: unknown) => snapshot) => shift(transform(checkpoint)) }
 }
 
 type Shift = ReturnType<typeof shift>
@@ -33,7 +33,9 @@ function enterScanner(story: Shift) {
   clearRush(story)
   story.act({ type: 'continue' })
   story.act({ type: 'use', equipment: 'scanner' })
-  story.update(6)
+  for (let tick = 0; tick < 3; tick++) story.act({ type: 'advanceTrace' })
+  story.act({ type: 'inspect' })
+  story.act({ type: 'advanceTrace' })
   story.act({ type: 'continue' })
 }
 
@@ -43,7 +45,15 @@ function armScanner(story: Shift) {
 }
 
 function boardBoth(story: Shift) {
-  for (const type of ['send', 'resend', 'send', 'resend'] as const) story.act({ type })
+  for (const type of ['send', 'inspect', 'resend', 'send', 'inspect', 'resend'] as const) story.act({ type })
+}
+
+function oldCheckpoint(snapshot: unknown, legacyBand = 'LUCIA-01') {
+  const saved = JSON.parse(JSON.stringify(snapshot, (_key, value) => value === 'BAND-01' ? legacyBand : value))
+  delete saved.revision
+  delete saved.bookChecked
+  if (saved.practiceTick === 3) saved.practiceTick = 4
+  return saved
 }
 
 describe('taxi mission and checkpoint', () => {
@@ -110,38 +120,50 @@ describe('taxi mission and checkpoint', () => {
 })
 
 describe('crossing and the last ferry', () => {
-  it('replays two gate openings, records the lost reply, then rewinds the demonstration ledger', () => {
+  it('reconstructs the fault one action at a time and checks the gate book before demonstrating the duplicate', () => {
     const story = shift()
     startRush(story)
     clearRush(story)
     story.act({ type: 'continue' })
     story.act({ type: 'use', equipment: 'scanner' })
-    story.update(3)
-    expect(story.view()).toMatchObject({ phase: 'trace', tick: 2, admissions: 1, busy: true })
+    story.update(60)
+    expect(story.view()).toMatchObject({ phase: 'trace', tick: 0, admissions: 0, busy: false })
+    story.act({ type: 'advanceTrace' })
+    story.act({ type: 'advanceTrace' })
+    expect(story.view()).toMatchObject({ tick: 2, admissions: 1, bookChecked: false, bookEntries: [] })
     expect(story.view().trace).toHaveLength(2)
     story.act({ type: 'continue' })
+    story.act({ type: 'advanceTrace' })
+    story.act({ type: 'advanceTrace' })
+    expect(story.view()).toMatchObject({ tick: 3, admissions: 1, bookChecked: false })
+    story.act({ type: 'inspect' })
+    expect(story.view()).toMatchObject({ bookChecked: true, bookEntries: [{ band: 'BAND-01', key: 'TX-001', receiptId: 'PIER-001' }] })
     story.act({ type: 'close' })
     const restored = story.reload()
     expect(restored.effects).toEqual([])
-    restored.update(3)
-    expect(restored.view()).toMatchObject({ phase: 'trace', panel: null, tick: 4, admissions: 2, busy: false })
-    expect(restored.view().trace.join(' ')).toMatch(/TX-001.*PIER-001.*acknowledgment was lost.*TX-002.*PIER-002/)
+    restored.update(60)
+    expect(restored.view()).toMatchObject({ panel: null, tick: 3, admissions: 1, bookChecked: true })
+    restored.act({ type: 'use', equipment: 'scanner' })
+    restored.act({ type: 'advanceTrace' })
+    expect(restored.view()).toMatchObject({ phase: 'trace', tick: 4, admissions: 2, busy: false })
+    expect(restored.view().trace.join(' ')).toMatch(/TX-001.*reply was lost.*TX-002.*PIER-002/)
+    expect(restored.view().bookEntries).toHaveLength(2)
     expect(story.effects.filter(event => event.type === 'gateOpened')).toHaveLength(1)
     expect(restored.effects).toEqual([{ type: 'scan' }, { type: 'gateOpened' }, { type: 'duplicate' }])
-    restored.act({ type: 'use', equipment: 'scanner' })
     restored.act({ type: 'continue' })
-    expect(restored.view()).toMatchObject({ phase: 'crossing', panel: 'scanner', admissions: 0, crossing: 'ready', band: 'LUCIA-01', trace: [] })
+    expect(restored.view()).toMatchObject({ phase: 'crossing', panel: 'scanner', admissions: 0, crossing: 'ready', band: 'BAND-01', trace: [], bookChecked: false })
   })
 
   it.each([
     ['transmission', true, 'TX-001', 'TX-002'],
-    ['boarding', false, 'LUCIA-01', 'LUCIA-01']
+    ['boarding', false, 'BAND-01', 'BAND-01']
   ] as const)('shows a duplicate with %s stamps and file receipt %s, then resets only the live test', (stamp, fileReceipt, firstKey, retryKey) => {
     const story = shift()
     enterScanner(story)
     story.act({ type: 'stamp', value: stamp })
     story.act({ type: 'fileReceipt', value: fileReceipt })
     story.act({ type: 'send' })
+    story.act({ type: 'inspect' })
     story.act({ type: 'resend' })
     expect(story.view()).toMatchObject({ crossing: 'failed', admissions: 2 })
     expect(story.view().trace[0]).toContain(firstKey)
@@ -152,7 +174,7 @@ describe('crossing and the last ferry', () => {
     restored.act({ type: 'use', equipment: 'scanner' })
     expect(restored.view()).toMatchObject({ crossing: 'failed', admissions: 2 })
     restored.act({ type: 'reset' })
-    expect(restored.view()).toMatchObject({ crossing: 'ready', admissions: 0, band: 'LUCIA-01', trace: [], stamp, fileReceipt })
+    expect(restored.view()).toMatchObject({ crossing: 'ready', admissions: 0, band: 'BAND-01', trace: [], stamp, fileReceipt, bookChecked: false })
     expect(restored.effects).toEqual([])
     armScanner(restored)
     boardBoth(restored)
@@ -169,14 +191,17 @@ describe('crossing and the last ferry', () => {
     story.act({ type: 'fileReceipt', value: false })
     story.act({ type: 'close' })
     const pending = story.reload()
-    expect(pending.view()).toMatchObject({ panel: null, crossing: 'missing', band: 'LUCIA-01', admissions: 1, stamp: 'boarding', fileReceipt: true })
+    expect(pending.view()).toMatchObject({ panel: null, crossing: 'missing', band: 'BAND-01', admissions: 1, stamp: 'boarding', fileReceipt: true, bookChecked: false })
     pending.act({ type: 'resend' })
     expect(pending.effects).toEqual([])
     pending.act({ type: 'use', equipment: 'scanner' })
+    pending.act({ type: 'resend' })
+    expect(pending.effects).toEqual([])
     pending.act({ type: 'wait' })
     pending.update(60)
     expect(pending.view().admissions).toBe(1)
     pending.act({ type: 'inspect' })
+    expect(pending.view().bookEntries).toEqual([{ band: 'BAND-01', key: 'BAND-01', receiptId: 'PIER-001' }])
     expect(pending.view().feedback).toContain('confirmation never reached the scanner')
     pending.act({ type: 'resend' })
     expect(pending.effects).toEqual([{ type: 'scan' }])
@@ -185,7 +210,9 @@ describe('crossing and the last ferry', () => {
     pending.act({ type: 'send' })
     const dropped = pending.reload()
     dropped.act({ type: 'use', equipment: 'scanner' })
+    expect(dropped.view().trace.at(-1)).toContain('No confirmation')
     dropped.act({ type: 'inspect' })
+    expect(dropped.view()).toMatchObject({ bookChecked: true, bookEntries: [] })
     expect(dropped.view().feedback).toContain('request never reached the gate')
     expect(dropped.view()).toMatchObject({ crossing: 'missing', band: 'BAND-02', admissions: 1 })
     dropped.act({ type: 'resend' })
@@ -202,7 +229,7 @@ describe('crossing and the last ferry', () => {
     expect(afterDeparture.effects).toEqual([])
     afterDeparture.act({ type: 'use', equipment: 'scanner' })
     expect(afterDeparture.view().panel).toBe('receipts')
-    expect(afterDeparture.view().scannerReceipt).toContain('Idempotency')
+    expect(afterDeparture.view().scannerReceipt).toContain('idempotency key')
     expect(afterDeparture.view().scannerReceipt).toContain('BAND-02    PIER-002')
   })
 
@@ -225,11 +252,41 @@ describe('crossing and the last ferry', () => {
     replay.act({ type: 'replayScanner' })
     expect(replay.view()).toMatchObject({ phase: 'promenade', panel: null, taxiReceipt: taxi, scannerReceipt: '', admissions: 2 })
     replay.act({ type: 'use', equipment: 'scanner' })
-    expect(replay.view()).toMatchObject({ phase: 'trace', tick: 0, admissions: 0, busy: true })
+    expect(replay.view()).toMatchObject({ phase: 'trace', tick: 0, admissions: 0, busy: false })
   })
 
   it('recovers an invalid snapshot as a new shift', () => {
     expect(shift({ phase: 'ending', crossing: { phase: 'complete', admissions: 100 } }).view().phase).toBe('booth')
+  })
+
+  it.each(['INEZ-01', 'LUCIA-01'])('upgrades a v1 checkpoint without losing the taxi receipt or the pending %s admission', legacyBand => {
+    const story = shift()
+    enterScanner(story)
+    armScanner(story)
+    story.act({ type: 'send' })
+    const restored = story.reload(snapshot => oldCheckpoint(snapshot, legacyBand))
+    expect(restored.view()).toMatchObject({ phase: 'crossing', crossing: 'missing', band: 'BAND-01', admissions: 1, bookChecked: false })
+    expect(restored.view().taxiReceipt).toBe(story.view().taxiReceipt)
+    expect(restored.effects).toEqual([])
+    restored.act({ type: 'use', equipment: 'scanner' })
+    restored.act({ type: 'inspect' })
+    restored.act({ type: 'resend' })
+    expect(restored.effects).toEqual([{ type: 'scan' }])
+    expect(restored.view().trace[1]).toContain('Returned PIER-001')
+  })
+
+  it('reopens completed v1 receipts without making the ferry depart a second time', () => {
+    const story = shift()
+    enterScanner(story)
+    armScanner(story)
+    boardBoth(story)
+    story.update(1.8)
+    const restored = story.reload(oldCheckpoint)
+    restored.update(10)
+    restored.act({ type: 'use', equipment: 'scanner' })
+    expect(restored.view()).toMatchObject({ phase: 'ending', panel: 'receipts', admissions: 2, busy: false })
+    expect(restored.view().scannerReceipt).toContain('BAND-01    PIER-001')
+    expect(restored.effects).toEqual([])
   })
 
   it('restarts the pier checkpoint from the ending and keeps the dispatch receipt', () => {

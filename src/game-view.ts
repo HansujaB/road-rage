@@ -6,7 +6,7 @@ export type StoryCommand =
   | { type: 'split'; value: number }
   | { type: 'stamp'; value: 'transmission' | 'boarding' }
   | { type: 'fileReceipt'; value: boolean }
-  | { type: 'close' | 'continue' | 'dispatch' | 'moveRider' | 'rewind' | 'send' | 'resend' | 'wait' | 'inspect' | 'reset' | 'restart' | 'replayTaxi' | 'replayScanner' }
+  | { type: 'close' | 'continue' | 'dispatch' | 'moveRider' | 'rewind' | 'advanceTrace' | 'send' | 'resend' | 'wait' | 'inspect' | 'reset' | 'restart' | 'replayTaxi' | 'replayScanner' }
 
 export interface StoryView {
   phase: Phase
@@ -26,6 +26,8 @@ export interface StoryView {
   admissions: number
   band: string
   trace: string[]
+  bookChecked: boolean
+  bookEntries: { band: string; key: string; receiptId: string | null }[]
   crossing: 'ready' | 'missing' | 'failed' | 'complete'
   taxiReceipt: string
   scannerReceipt: string

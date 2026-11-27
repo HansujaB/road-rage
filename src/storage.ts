@@ -16,9 +16,7 @@ export function openSave() {
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches
   }
   try {
-    // Preserve open ledger transactions from the original waterfront build.
-    const saved = JSON.parse(localStorage.getItem(key) ?? 'null',
-      (_property, value: unknown) => value === 'INEZ-01' ? 'LUCIA-01' : value)
+    const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
     if (saved?.version === SAVE_VERSION) {
       data.story = saved.story
       data.lead = saved.lead === 'lucia' || saved.lead === 'jason'

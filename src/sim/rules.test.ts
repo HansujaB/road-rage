@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { backedUpStand, missingAcknowledgment } from '../fixtures'
+import { backedUpStand } from '../fixtures'
 import {
   admit, boardingBands, dispatchRush, faultyTrace, newCrossing, practiceSteps,
   restoreCrossing, stepCrossing, type CrossingAction, type CrossingState,
@@ -74,7 +74,7 @@ describe('two-band crossing', () => {
   ] as const)('shows duplicate work with %s keys and file receipt = %s', (stamp, fileReceipt) => {
     const { state, effects } = sendAndRetry(newCrossing({ stamp, fileReceipt }))
     const [first, retry] = state.attempts
-    expect(first.band).toBe(missingAcknowledgment.band)
+    expect(first.band).toBe(boardingBands[0])
     expect(first.confirmed).toBe(false)
     expect(retry.confirmed).toBe(true)
     expect(first.key === retry.key).toBe(stamp === 'boarding')
@@ -91,7 +91,7 @@ describe('two-band crossing', () => {
     expect(first.state.confirmed).toEqual([])
     const restored = restoreCrossing(JSON.parse(JSON.stringify(first.state)))
     expect(restored).toEqual(first.state)
-    expect(restored!.pendingKey).toBe(missingAcknowledgment.band)
+    expect(restored!.pendingKey).toBe(boardingBands[0])
     const { state, effects } = stepCrossing(restored!, 'resend')
     expect(effects).toEqual([{ type: 'scan' }])
     expect(state.admissions).toBe(1)
@@ -163,5 +163,15 @@ describe('two-band crossing', () => {
     expect(restoreCrossing({ ...initial, attempts: [{ outcome: 'returned' }] })).toBeNull()
     const failed = faultyTrace()
     expect(restoreCrossing({ ...failed, attempts: [...failed.attempts, failed.attempts[1]] })).toBeNull()
+  })
+
+  it.each(['INEZ-01', 'LUCIA-01'])('restores a saved %s request and its filed receipt under the neutral ID', legacyBand => {
+    const first = stepCrossing(newCrossing(repair), 'send').state
+    const legacy = JSON.parse(JSON.stringify(first, (_key, value) => value === boardingBands[0] ? legacyBand : value))
+    const restored = restoreCrossing(legacy)
+    expect(restored).toEqual(first)
+    const retry = stepCrossing(restored!, 'resend')
+    expect(retry.effects).toEqual([{ type: 'scan' }])
+    expect(retry.state.attempts[1]).toMatchObject({ band: 'BAND-01', key: 'BAND-01', receiptId: 'PIER-001', outcome: 'returned' })
   })
 })
