@@ -10,6 +10,13 @@ export const actor = (id: string, kind: Actor['kind'], x: number, d: number, hea
 
 export const parkingBay = { halfWidth: 1.35, halfLength: 2.56 }
 export const checkpointBay = target(-6.5, 46, 'Police checkpoint')
+export const cityLimitKmh = 40
+const limitStart = { 1: 78, 2: 9 } as const
+
+export function activeSpeedLimit(mission: Mission, localD: number) {
+  if ((mission === 1 || mission === 2) && localD < limitStart[mission]) return undefined
+  return cityLimitKmh
+}
 
 // Allow a bumper or a wheel across the paint while keeping the through lane clear.
 export function inCheckpointBay(car: { x: number; d: number }) {
@@ -29,12 +36,12 @@ export function routeMarks(mission: Mission): Mark[] {
   switch (mission) {
     case 1:
       return [
-        mark('limit', -7.7, 78, '40'), mark('stop', -3.5, 30, 'STOP'),
+        mark('limit', -7.7, limitStart[1], String(cityLimitKmh)), mark('stop', -3.5, 30, 'STOP'),
         mark('signal', -3.5, 52), mark('no-entry', 10, 60),
         mark('crossing', -3.5, 104), mark('workshop', -6, 147, 'MOTOR WORKS'),
       ]
     case 2:
-      return [mark('limit', -7.7, 9, '40'), mark('pole', -7.8, 55), mark('crossing', -3.5, 123), mark('delivery', -6, 143, 'PARCEL DESK'), mark('workshop', 6, 0, 'MOTOR WORKS')]
+      return [mark('limit', -7.7, limitStart[2], String(cityLimitKmh)), mark('pole', -7.8, 55), mark('crossing', -3.5, 123), mark('delivery', -6, 143, 'PARCEL DESK'), mark('workshop', 6, 0, 'MOTOR WORKS')]
     case 3:
       return [
         mark('pothole', -3.5, 26), mark('diversion', -6.5, 51),

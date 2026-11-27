@@ -78,6 +78,8 @@ html, body, #game { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 .rr-compass span { position: absolute; top: 2px; left: 50%; transform: translateX(-50%); color: var(--paper); font-weight: bold; font-size: 10px; text-shadow: 0 1px 2px black; }
 .rr-speed { min-width: 65px; padding: 2px 9px; background: var(--glass); font-size: 12px; border-radius: 3px; }
 .rr-speed b { font: 800 32px/1.1 var(--display); }
+.rr-speed b.rr-speeding { color: #ffac89; }
+.rr-speed [data-value=limit]:not(:empty) { display: inline-block; margin-left: 4px; padding-left: 7px; border-left: 1px solid #fff3; font-weight: 700; }
 .rr-condition { bottom: max(var(--pad), env(safe-area-inset-bottom)); right: max(var(--pad), env(safe-area-inset-right)); width: 142px; border-radius: 3px; padding: 8px 10px; background: var(--glass); }
 .rr-condition label { display: grid; grid-template-columns: 46px 1fr; align-items: center; font-size: 11px; }
 .rr-condition progress { appearance: none; width: 100%; height: 5px; border: 0; background: #647a77; color: #9cd4a5; }

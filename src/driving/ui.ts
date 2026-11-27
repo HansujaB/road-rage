@@ -1,7 +1,9 @@
 import { chapters, documents, documentsSource, routes } from './curriculum'
 import type { StagingFrame } from './campaign'
 import { drawRadar } from './radar'
+import { speedometerKmh } from './handling'
 import { roadGuidance } from './navigation'
+import { activeSpeedLimit, districtPoint } from './routes'
 import type { ControlKey, DriveFrame, Mission, Progress, RoadPoint } from './types'
 import '@fontsource/atkinson-hyperlegible-next/latin-400.css'
 import '@fontsource/atkinson-hyperlegible-next/latin-700.css'
@@ -248,7 +250,7 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
       ${active === 5 ? '<button type="button" class="rr-swap" data-do="swap" hidden></button>' : ''}
       <div class="rr-message" role="status" data-value="feedback"></div>
       <div class="rr-navi"><div class="rr-compass"><canvas width="160" height="160" aria-label="Street map, north up"></canvas><span>N</span></div>
-      <div class="rr-speed"><b data-value="speed">0</b> km/h</div></div>
+      <div class="rr-speed"><b data-value="speed">0</b> km/h <span data-value="limit"></span></div></div>
       <div class="rr-condition">${meter('health', 'Health')}${meter('damage', 'Damage')}${active === 3 ? meter('friendHealth', 'Niko') : ''}
       <span data-value="alert"></span><span data-value="state"></span></div>
       <details class="rr-keys"><summary>Controls</summary><div><b>W / ↑</b> Gas <b>S / ↓</b> Brake · press again to reverse <b>A D / ← →</b> Steer <b>U-turn</b> Slow to walking pace, hold steer and ease on the gas <b>Q</b> Left indicator <b>L</b> Headlights <b>H</b> Horn <b>E</b> Interact <b>M</b> Mute <b>Esc</b> Pause</div></details>
@@ -274,7 +276,11 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     }
     if (frame.time >= lastFrameTime && frame.time - lastFrameTime < 0.08) return
     lastFrameTime = frame.time
-    setText('speed', String(Math.round(Math.abs(frame.speed) * 3.6)))
+    const speed = speedometerKmh(frame.speed)
+    const limit = activeSpeedLimit(frame.mission, districtPoint(frame.mission, frame).d)
+    setText('speed', String(speed))
+    setText('limit', limit === undefined ? '' : `Limit ${limit}`)
+    hudNodes.speed.classList.toggle('rr-speeding', limit !== undefined && speed > limit)
     setText('objective', frame.objective)
     const distance = Math.round(Math.hypot(frame.target.x - frame.x, frame.target.d - frame.d))
     const targetLabel = frame.target.label === 'Traffic signal' ? `Traffic signal · ${frame.signal}` : frame.target.label

@@ -8,3 +8,8 @@ export function parkingLock(speed: number, steer: number) {
 export const fastbackHalfWidth = .98
 export const fastbackHalfLength = 2.35
 
+export const speedometerKmh = (metresPerSecond: number) => Math.round(Math.abs(metresPerSecond) * 3.6)
+
+// A slow visible frame still covers the distance shown on the speedometer.
+// Bound recovery from a stalled tab; the engine subdivides this into physics ticks.
+export const maxDriveFrameSeconds = .5

@@ -1,9 +1,40 @@
 import { expect, it } from 'vitest'
 import { createDrive } from './engine'
+import { speedometerKmh } from './handling'
+import { activeSpeedLimit, districtPoint, routeMarks } from './routes'
 import type { DriveInput } from './types'
 
 const step = 1 / 60
 const idle: DriveInput = { throttle: 0, brake: 0, steer: 0, lights: true, indicator: false, horn: false, interact: false }
+
+it('covers the same metres at an indicated 40 km/h on fast and slow renderers', () => {
+  // Hold the throttle for three seconds on an empty stretch of Hospital Road.
+  const run = (frameSeconds: number) => {
+    const drive = createDrive(3)
+    drive.frame.x = -39.5
+    for (let i = 0; i < Math.round(3 / frameSeconds); i++)
+      drive.step(frameSeconds, { ...idle, throttle: .90 })
+    return drive
+  }
+  const slow = run(.5), normal = run(1 / 30)
+  expect(slow.frame.time).toBeCloseTo(3)
+  expect(speedometerKmh(slow.frame.speed)).toBe(40)
+  expect(slow.frame.d).toBeCloseTo(normal.frame.d, 6)
+  expect(slow.frame.speed).toBeCloseTo(normal.frame.speed, 6)
+  const before = slow.frame.d
+  // Balance rolling drag to hold that speed for one wall-clock second.
+  const hold = { ...idle, throttle: .008 * slow.frame.speed ** 2 / 4.5 }
+  slow.step(.5, hold)
+  slow.step(.5, hold)
+  expect(slow.frame.d - before).toBeCloseTo(40 / 3.6, 0)
+})
+
+it.each([1, 2] as const)('applies the posted limit when the car passes the visible sign in mission %i', mission => {
+  const sign = routeMarks(mission).find(mark => mark.kind === 'limit')!
+  const roadPosition = districtPoint(mission, sign)
+  expect(activeSpeedLimit(mission, sign.d - .01)).toBeUndefined()
+  expect(activeSpeedLimit(mission, districtPoint(mission, roadPosition).d)).toBe(Number(sign.label))
+})
 
 it.each([1, 3] as const)('turns from the left lane into the opposite lane at 11 km/h in mission %i', mission => {
   const engine = createDrive(mission)

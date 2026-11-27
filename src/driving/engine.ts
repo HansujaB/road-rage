@@ -1,7 +1,7 @@
 import type { DriveEngine, DriveFrame, DriveInput, Mission, MissionCheckpoint } from './types'
-import { actor, checkpointBay, cityTraffic, eventNames, events, inCheckpointBay, onRoad, routeMarks, starts, streetEventObjects, target } from './routes'
+import { activeSpeedLimit, actor, checkpointBay, cityTraffic, eventNames, events, inCheckpointBay, onRoad, routeMarks, starts, streetEventObjects, target } from './routes'
 import type { Actor, StreetEvent } from './routes'
-import { fastbackHalfLength, fastbackHalfWidth, parkingLock } from './handling'
+import { fastbackHalfLength, fastbackHalfWidth, maxDriveFrameSeconds, parkingLock, speedometerKmh } from './handling'
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 const radians = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
@@ -105,7 +105,7 @@ class StreetDrive implements DriveEngine {
 
   step(dt: number, input: DriveInput) {
     if (!Number.isFinite(dt) || dt <= 0 || this.frame.status !== 'driving') return
-    let remaining = Math.min(dt, 0.25)
+    let remaining = Math.min(dt, maxDriveFrameSeconds)
     while (remaining > 0.000001 && this.frame.status === 'driving') {
       const slice = Math.min(remaining, 1 / 30)
       this.tick(slice, input)
@@ -247,10 +247,10 @@ class StreetDrive implements DriveEngine {
 
   private checkSpeed(dt: number) {
     const f = this.frame
-    if (f.mission === 1 && f.d < 78) return
-    this.overspeed = f.speed > 40 / 3.6 + 0.18 ? this.overspeed + dt : 0
+    const limit = activeSpeedLimit(f.mission, f.d)
+    this.overspeed = limit !== undefined && speedometerKmh(f.speed) > limit ? this.overspeed + dt : 0
     if (this.overspeed > 0.5) {
-      this.offence('speed', 'Over the posted 40. Slow before the limit sign.', 500, f.mission === 1 || f.mission === 2)
+      this.offence('speed', 'Over the ' + limit + ' km/h limit. Ease off the gas.', 500, f.mission === 1 || f.mission === 2)
       f.smoothness = Math.min(78, f.smoothness)
     }
   }

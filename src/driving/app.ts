@@ -1,4 +1,5 @@
 import { driveControls } from './controls'
+import { maxDriveFrameSeconds } from './handling'
 import { createDrive } from './engine'
 import { beginChapter, interactOnFoot, stepOnFoot, takeControl, usePrompt, type StagingFrame } from './campaign'
 import { chapterEngine, districtFrame, roadsideEncounter, type Encounter } from './chapter-road'
@@ -208,7 +209,7 @@ function launch() {
 
   function tick(now: number) {
     const frameStart = lastTime
-    const elapsed = Math.min(.2, Math.max(0, (now - frameStart) / 1000))
+    const elapsed = Math.min(stage?.phase === 'driving' ? maxDriveFrameSeconds : .2, Math.max(0, (now - frameStart) / 1000))
     lastTime = now
     if (!document.hidden) {
       if (driving && stage && stage.phase !== 'driving' && !paused) {

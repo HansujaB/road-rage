@@ -149,7 +149,7 @@ export function createRoadWorld(canvas:HTMLCanvasElement){
     const cinematic=stage?.phase==='intro'
     const time=onFoot?stage.time:f.time
     const shot=focus?'focus'+[focus.x,focus.d,focus.height].join('/'):preview?'title':inside?(cinematic?'home-intro':'home'):onFoot?(cinematic?'street-intro':'street'):'drive'
-    const dt=Math.max(0,Math.min(.12,time-lastTime))
+    const dt=Math.max(0,time-lastTime)
     const snap=shot!==lastShot||preview!==lastPreview||f.mission!==lastMission||time<lastTime||camera.position.distanceTo(cameraGoal)>55
     lastShot=shot;lastPreview=preview;lastMission=f.mission;lastTime=time
     if(preview){
@@ -203,13 +203,19 @@ export function createRoadWorld(canvas:HTMLCanvasElement){
         const shift=portrait?0:.70
         lookGoal.set(focus.x-shift*towardZ,focus.height-.32,-focus.d+shift*towardX)
       }else{
-        const distance=(portrait?7.4:6.8)+Math.min(1.55,Math.abs(f.speed)*.065)
-        cameraGoal.set(f.x-sx*distance,portrait?4.8:3.9,-f.d+cz*distance)
-        lookGoal.set(f.x+sx*4.9,1.13,-f.d-cz*4.9)
+        // Drop closer to the road at driving speed so nearby markings pass in the foreground.
+        const pace=T.MathUtils.smoothstep(f.speed,2,16)
+        const distance=(portrait?7.4:6.8)-pace*.45
+        cameraGoal.set(f.x-sx*distance,(portrait?4.8:3.9)-pace*.85,-f.d+cz*distance)
+        const ahead=4.9+pace*2
+        lookGoal.set(f.x+sx*ahead,1.13,-f.d-cz*ahead)
       }
     }
     car.setDoor(stage?.door??0)
     friends.placeFriends(f,preview,stage)
+    const targetFov=shot==='drive' ? 55+12*T.MathUtils.smoothstep(f.speed,2,16) : 55
+    const fov=T.MathUtils.lerp(camera.fov,targetFov,snap?1:1-Math.exp(-dt*5))
+    if(Math.abs(camera.fov-fov)>.001){camera.fov=fov;camera.updateProjectionMatrix()}
     camera.position.lerp(cameraGoal,snap?1:1-Math.exp(-dt*10))
     aim.lerp(lookGoal,snap?1:1-Math.exp(-dt*13))
     camera.lookAt(aim);sky.position.copy(camera.position)
