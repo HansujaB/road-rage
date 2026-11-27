@@ -36,6 +36,8 @@ Once seated, use **WASD** or the **arrow keys** to drive. Brake with **S**, **â†
 
 ## Development
 
+Mission 1 tests whether players stop on their first approach after answering the road-sign quiz upfront or at the roadside. Open **Live results** on the title screen to follow the two groups. The game works with the settings blank. See the [Flagsmith Cloud and Neon setup guide](docs/quiz-timing-experiment.md) to enable assignment and live counts.
+
 - `npm test` runs simulation and regression tests.
 - `npm run build` type-checks the project and builds the production game.
 - `npm run test:e2e` runs Chrome checks against the production preview after a build. To test a running server, set `QA_BASE_URL` to its URL.
