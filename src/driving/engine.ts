@@ -1,11 +1,12 @@
 import type { DriveEngine, DriveFrame, DriveInput, Mission } from './types'
-import { actor, checkpointBay, eventNames, events, inCheckpointBay, onRoad, opposingTraffic, routeMarks, starts, streetEventObjects, target } from './routes'
+import { actor, checkpointBay, cityTraffic, eventNames, events, inCheckpointBay, onRoad, routeMarks, starts, streetEventObjects, target } from './routes'
 import type { Actor, StreetEvent } from './routes'
 import { parkingLock } from './handling'
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 const radians = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
 const distance = (a: { x: number; d: number }, b: { x: number; d: number }) => Math.hypot(a.x - b.x, a.d - b.d)
+const vehicleHalfLengths: Record<string, number> = { bus: 3.5, truck: 3.5, bike: 1.05, estate: 2.18, taxi: 2.20, coupe: 2.04 }
 const objectives = {
   1: 'Come to a full stop before the STOP line.',
   2: 'Deliver the parcel. Leave room for the bike ahead.',
@@ -39,7 +40,7 @@ class StreetDrive implements DriveEngine {
     this.frame = {
       mission, x: -3.5, d: 0, heading: 0, speed: 0, time: 0, signal: 'red',
       lights: false, indicator: false, rain: mission === 3, alert: 0, chaseUntil: 0, awaitingPapers: false, target: starts[mission],
-      actors: opposingTraffic(0), marks: routeMarks(mission), objective: objectives[mission], feedback: '',
+      actors: [], marks: routeMarks(mission), objective: objectives[mission], feedback: '',
       health: 100, damage: 0, friendHealth: 100, fines: 0, xp: 0, violations: 0, collisions: 0,
       nearMisses: 0, rules: 0, smoothness: 100, response: 100, pedSafety: 100, emergency: 100,
       status: 'driving', rank: 'S',
@@ -63,9 +64,10 @@ class StreetDrive implements DriveEngine {
     if (f.time >= this.feedbackUntil) f.feedback = ''
     f.indicator = input.indicator
     f.lights = input.lights
+    const previousX = f.x, previousD = f.d, previousHeading = f.heading
     this.move(dt, input)
     this.updateTraffic()
-    this.checkContacts()
+    this.checkContacts(previousX, previousD, previousHeading)
     if (f.status !== 'driving') return
     if (f.chaseUntil) {
       if (f.time >= f.chaseUntil) this.finish(false, this.chaseOrigin)
@@ -194,7 +196,7 @@ class StreetDrive implements DriveEngine {
   }
 
   private updateTraffic() {
-    const f = this.frame, actors = opposingTraffic(f.time)
+    const f = this.frame, actors = cityTraffic(f.mission, f.time)
     const cycle = (f.time - this.signalEpoch) % 15
     f.signal = cycle < 5 ? 'red' : cycle < 12.5 ? 'green' : 'amber'
     if (f.mission === 1 && this.stage < 2) f.signal = 'red'
@@ -242,20 +244,34 @@ class StreetDrive implements DriveEngine {
     actors.push(actor('crossing-person', 'pedestrian', x, d, Math.PI / 2))
   }
 
-  private checkContacts() {
+  private checkContacts(previousX: number, previousD: number, previousHeading: number) {
     const f = this.frame
     for (const npc of f.actors) {
       if (npc.id === 'patrol' || npc.kind === 'officer') continue
       const dx = f.x - npc.x, dd = f.d - npc.d
       if (Math.abs(dx) > 9 || Math.abs(dd) > 12) { this.contacts.delete(npc.id); continue }
       const vulnerable = npc.kind === 'pedestrian' || npc.kind === 'cow'
-      const length = vulnerable ? 0.42 : npc.kind === 'bus' || npc.kind === 'truck' ? 3.5 : npc.kind === 'bike' ? 1.05 : 1.85
+      const length = vulnerable ? 0.42 : vehicleHalfLengths[npc.kind] ?? 1.85
       const width = vulnerable || npc.kind === 'bike' ? 0.4 : 0.92
       const delta = f.heading - npc.heading
       const side = Math.abs(dx * Math.cos(npc.heading) - dd * Math.sin(npc.heading))
       const ahead = Math.abs(dx * Math.sin(npc.heading) + dd * Math.cos(npc.heading))
       const lateralLimit = width + 0.8 * Math.abs(Math.cos(delta)) + 1.6 * Math.abs(Math.sin(delta))
       const forwardLimit = length + 1.6 * Math.abs(Math.cos(delta)) + 0.8 * Math.abs(Math.sin(delta))
+      const parked = npc.id.startsWith('parked-')
+      if (parked && (side > lateralLimit + .15 || ahead > forwardLimit + .15)) this.contacts.delete(npc.id)
+      if (parked && side < lateralLimit && ahead < forwardLimit) {
+        const firstContact = !this.contacts.has(npc.id)
+        this.contacts.add(npc.id)
+        // Keep the bumper at the contact point and let the driver back out.
+        if (Math.hypot(previousX - npc.x, previousD - npc.d) >= Math.hypot(dx, dd)) {
+          f.x = previousX; f.d = previousD; f.heading = previousHeading
+          if (firstContact && f.speed > .8) this.impact('Hit a parked car. Check the kerb before pulling in.', Math.round(14 + f.speed * 2), false)
+          this.momentum = 0; f.speed = 0
+        }
+        if (f.status !== 'driving') return
+        continue
+      }
       if (side < lateralLimit && ahead < forwardLimit && !this.contacts.has(npc.id)) {
         // A learner who stopped clear of an approaching actor should never be hit by its scripted path.
         if (f.speed < 0.3) continue

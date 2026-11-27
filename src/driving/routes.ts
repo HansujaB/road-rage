@@ -1,4 +1,4 @@
-import type { DriveFrame, Mission } from './types'
+import type { DriveFrame, Mission, RoadPoint } from './types'
 
 export type Actor = DriveFrame['actors'][number]
 export type Mark = DriveFrame['marks'][number]
@@ -56,14 +56,49 @@ export function onRoad(x: number, d: number): boolean {
   return Math.abs(x - Math.round(x / 36) * 36) <= 8 || Math.abs(d - Math.round(d / 60) * 60) <= 7
 }
 
-/** The busy side of the street remains visible during every story, even when the learner stops. */
-export function opposingTraffic(time: number): Actor[] {
-  return [
-    actor('oncoming-auto', 'auto', 4.8, 242 - (time * 5 + 33) % 260, Math.PI),
-    actor('oncoming-car', 'car', 3.2, 242 - (time * 7 + 108) % 260, Math.PI),
-    actor('east-cab', 'car', 32.5, -13 + (time * 5 + 92) % 260),
-    actor('east-scooter', 'bike', 39.5, 245 - (time * 5 + 118) % 260, Math.PI),
+// The same transform converts chapter-local positions to the district and back.
+export function districtPoint(mission: Mission, point: RoadPoint): RoadPoint {
+  if (mission === 2) return { x: -point.x, d: 147 - point.d }
+  if (mission === 4) return { x: -36 - point.x, d: 152 - point.d }
+  return point
+}
+
+// Park on the outside edge of the carriageway, away from junctions, crossings and mission bays.
+const kerbside = [
+  actor('parked-pier-coupe', 'coupe', 7.45, 19, Math.PI),
+  actor('parked-market-estate', 'estate', 7.45, 83, Math.PI),
+  actor('parked-north-car', 'car', -7.45, 206),
+  actor('parked-quay-estate', 'estate', -43.45, 77),
+  actor('parked-marina-coupe', 'coupe', -28.55, 171, Math.PI),
+  actor('parked-east-cab', 'taxi', 28.55, 35),
+  actor('parked-east-estate', 'estate', 43.45, 100, Math.PI),
+]
+
+const avenueTraffic = [['coupe', 28], ['auto', 95], ['estate', 170], ['car', 237]] as const
+
+export function cityTraffic(mission: Mission, time: number): Actor[] {
+  // Vehicles on a given lane share a pace and respawn beyond the far end of the district.
+  const north = (pace: number, offset: number) => -24 + (time * pace + offset) % 290
+  const south = (pace: number, offset: number) => 266 - (time * pace + offset) % 290
+  const southboundChapter = mission === 2 || mission === 4
+  const road = mission === 4 ? -36 : 0
+  const cars = [
+    ...kerbside,
+    actor('east-cab', 'taxi', 32.5, north(5.7, 44)),
+    actor('east-estate', 'estate', 32.5, north(5.7, 153)),
+    actor('east-scooter', 'bike', 39.5, south(6, 118), Math.PI),
+    actor('east-coupe', 'coupe', 39.5, south(6, 222), Math.PI),
   ]
+  for (const [index, [kind, offset]] of avenueTraffic.entries()) {
+    // During the flood, the last two cars south of the closure clear the road.
+    // Through traffic continues on the east avenue throughout the diversion.
+    const d = mission === 3 ? 43 - 32 * index - time * 5.5
+      : southboundChapter ? north(6, offset) : south(6, offset)
+    if (d < -20 || d > 262) continue
+    cars.push(actor('avenue-' + kind, kind, road + (southboundChapter ? -3.5 : 3.5), d, southboundChapter ? 0 : Math.PI))
+  }
+  if (!southboundChapter) return cars
+  return cars.map(car => ({ ...car, ...districtPoint(mission, car), heading: car.heading - Math.PI }))
 }
 
 type EventKind = 'animal' | 'wedding' | 'wrong-way' | 'puddle' | 'school' | 'railway' | 'truck' | 'vendor'

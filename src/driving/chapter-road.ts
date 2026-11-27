@@ -1,13 +1,6 @@
 import { createDrive } from './engine'
-import { onRoad } from './routes'
+import { districtPoint, onRoad } from './routes'
 import type { DriveFrame, Mission, RoadPoint } from './types'
-
-// The parcel and party trips depart southbound from the previous chapter's destination.
-export function districtPoint(mission: Mission, point: RoadPoint): RoadPoint {
-  if (mission === 2) return { x: -point.x, d: 147 - point.d }
-  if (mission === 4) return { x: -36 - point.x, d: 152 - point.d }
-  return point
-}
 
 export function chapterEngine(mission: Mission) {
   return createDrive(mission, (x, d) => {

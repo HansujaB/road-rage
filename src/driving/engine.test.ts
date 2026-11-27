@@ -56,6 +56,54 @@ function carefulDriver(f: DriveFrame): DriveInput {
 }
 
 describe('Indian driving routes', () => {
+  it('keeps kerbside cars in the same parking places across all four stories', () => {
+    const parked = (mission: Mission) => districtFrame(chapterEngine(mission).frame).actors
+      .filter(car => car.id.startsWith('parked-')).map(({ id, x, d }) => ({ id, x, d }))
+    const cars = parked(1)
+    expect(cars.length).toBeGreaterThanOrEqual(4)
+    for (const { x, d } of cars) expect(onRoad(x, d)).toBe(true)
+    const expected = cars.map(car => ({ ...car, x: expect.closeTo(car.x, 6) }))
+    for (const mission of [2, 3, 4] as const) expect(parked(mission)).toEqual(expected)
+  })
+
+  it('keeps moving traffic out of the submerged lane and still runs the east avenue', () => {
+    const e = chapterEngine(3)
+    const east = () => e.frame.actors.find(car => car.id === 'east-estate')!.d
+    const start = east()
+    for (let seconds = 0; seconds < 80; seconds++) {
+      walk(e, 1, () => idle)
+      expect(e.frame.actors.some(car => Math.abs(car.x) < 7 && car.d >= 72 && car.d <= 108)).toBe(false)
+    }
+    expect(east()).not.toBe(start)
+  })
+
+  it('stops the car against a parked bumper and lets it back away', () => {
+    const e = chapterEngine(5)
+    const parked = e.frame.actors.find(car => car.id === 'parked-pier-coupe')!
+    e.frame.x = parked.x
+    e.frame.d = parked.d - 10
+    walk(e, 3, () => ({ ...idle, throttle: 1 }))
+    expect(e.frame.collisions).toBe(1)
+    expect(e.frame.damage).toBeGreaterThan(0)
+    const contact = e.frame.d
+    expect(contact).toBeLessThan(parked.d - 3)
+    walk(e, 2, () => ({ ...idle, throttle: 1 }))
+    expect(e.frame.d).toBe(contact)
+    walk(e, 1.5, () => ({ ...idle, brake: 1 }))
+    expect(e.frame.d).toBeLessThan(contact - 1)
+    expect(e.frame.collisions).toBe(1)
+  })
+
+  it('registers an impact when a moving driver enters the oncoming lane', () => {
+    const e = chapterEngine(5)
+    const approaching = e.frame.actors.find(car => car.id === 'avenue-coupe')!
+    e.frame.x = approaching.x
+    e.frame.d = approaching.d - 15
+    walk(e, 3, () => ({ ...idle, throttle: 1 }))
+    expect(e.frame.collisions).toBe(1)
+    expect(e.frame.damage).toBeGreaterThan(0)
+  })
+
   it.each([1, 2, 3, 4] as Mission[])('allows a careful driver to complete mission %i with no collisions or fines', mission => {
     const engine = chapterEngine(mission)
     const seen = new Set<number>()

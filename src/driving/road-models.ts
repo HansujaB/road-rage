@@ -120,6 +120,56 @@ export function hatchback(color='#24aaa4',badge=true,openCabin=false) {
   contact(g,2.5,4.8)
   return g
 }
+function cityPassengerCar(estate:boolean) {
+  const g=new T.Group()
+  const body=estate?'#7faaa4':'#ba5367'
+  const tail=estate?2.18:1.99
+  const roof=estate?1.58:1.23
+  const shoulder=estate?.96:.77
+  const roofRear=estate?1.40:.42
+  shell(g,body,[
+    [-2.04,.73,.32,.58,.65,.65],[-1.72,.90,.27,.68,.75,.77],
+    [-.88,.94,.24,shoulder-.08,shoulder,.81],[.78,.95,.24,shoulder-.07,shoulder,.84],
+    [tail-.22,.89,.28,shoulder-.08,shoulder-.03,.78],[tail,.78,.34,shoulder-.15,shoulder-.10,.70]
+  ])
+  shell(g,glass,[
+    [-1.02,.81,shoulder-.06,shoulder-.03,shoulder,.78],
+    [-.42,.72,shoulder-.04,roof-.05,roof,.63],
+    [roofRear,.74,shoulder-.04,roof-.05,roof,.63],
+    [estate?1.86:1.42,.79,shoulder-.06,shoulder+.03,shoulder+.06,.72]
+  ])
+  shell(g,estate?'#e6dac1':body,[
+    [-.48,.64,roof-.03,roof,roof+.025,.57],[-.32,.68,roof-.03,roof+.02,roof+.055,.59],
+    [roofRear-.08,.68,roof-.03,roof+.02,roof+.055,.59],[roofRear+.06,.64,roof-.03,roof,roof+.025,.56]
+  ])
+  for(const s of [-1,1]){
+    const side=s*.82
+    rod(g,body,[side,shoulder,-1.01],[s*.67,roof,-.42],.045)
+    rod(g,ink,[side,shoulder,.16],[s*.70,roof-.02,.15],.037)
+    rod(g,body,[side,shoulder,estate?1.86:1.42],[s*.67,roof,roofRear],.055)
+    block(g,'#fff2d1',s*.54,.61,-2.04,.32,.09,.042)
+    block(g,'#bd3749',s*.58,shoulder-.19,tail,.30,.105,.046)
+    block(g,'#fa9975',s*.61,shoulder-.16,tail+.025,.19,.026,.014)
+    block(g,steel,s*.93,.45,.05,.024,.033,2.66)
+    block(g,steel,s*.932,shoulder-.14,estate?.60:.03,.035,.029,.18)
+    oval(g,body,s*.94,shoulder+.06,-.68,.11,.06,.12)
+    wheel(g,s*.84,-1.25,estate?.33:.30)
+    wheel(g,s*.85,1.23,estate?.33:.30)
+    if(estate){
+      rod(g,ink,[s*.50,roof+.10,-.22],[s*.50,roof+.10,1.20],.028)
+      rod(g,ink,[side,shoulder,.92],[s*.70,roof-.02,.92],.032)
+    }else block(g,ink,s*.53,shoulder+.025,1.62,.066,.10,.14)
+  }
+  if(!estate)block(g,body,0,shoulder+.09,1.65,1.60,.057,.21)
+  block(g,ink,0,.465,-2.05,1.13,.15,.05)
+  block(g,steel,0,.495,-2.08,.76,.027,.012)
+  block(g,ink,0,.37,tail-.015,1.48,.092,.11)
+  block(g,cream,0,shoulder-.25,tail+.018,.36,.11,.02)
+  bakePaint(g)
+  contact(g,2.45,4.85)
+  return g
+}
+
 function autoRickshaw(){
   const g=new T.Group(),green='#378457',yellow='#e8bd49'
   shell(g,green,[[-1.42,.31,.31,.63,.75,.26],[-1.16,.58,.29,.85,.94,.48],[-.62,.69,.25,.81,.96,.62],[.89,.73,.26,.87,.98,.65],[1.18,.61,.3,.87,.94,.51]])
@@ -197,6 +247,7 @@ function cow(){
   bakePaint(g);contact(g,1.45,2.6);return g
 }
 export function actorModel(kind:string,id:string){
+  if(kind==='coupe'||kind==='estate')return cityPassengerCar(kind==='estate')
   if(kind==='bike'||kind==='scooter')return bike()
   if(kind==='auto')return autoRickshaw()
   if(['truck','bus','ambulance'].includes(kind))return van(kind)
