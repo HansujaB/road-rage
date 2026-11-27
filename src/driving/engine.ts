@@ -1,7 +1,7 @@
 import type { DriveEngine, DriveFrame, DriveInput, Mission, MissionCheckpoint } from './types'
 import { activeSpeedLimit, actor, checkpointBay, cityTraffic, eventNames, events, inCheckpointBay, licenceRoad, onRoad, routeMarks, starts, streetEventObjects, target } from './routes'
 import type { Actor, StreetEvent } from './routes'
-import { fastbackHalfLength, fastbackHalfWidth, learnerClockRate, learnerCruiseSpeed, maxDriveFrameSeconds, parkingLock, speedometerKmh } from './handling'
+import { fastbackHalfLength, fastbackHalfWidth, maxDriveFrameSeconds, parkingLock, speedometerKmh, storyClockRate } from './handling'
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 const radians = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
@@ -118,7 +118,7 @@ class StreetDrive implements DriveEngine {
     if (!Number.isFinite(dt) || dt <= 0 || this.frame.status !== 'driving') return
     let remaining = Math.min(dt, maxDriveFrameSeconds)
     while (remaining > 0.000001 && this.frame.status === 'driving') {
-      const rate = this.frame.mission === 1 ? learnerClockRate(this.frame.speed) : 1
+      const rate = storyClockRate(this.frame.mission, this.frame.speed)
       const slice = Math.min(remaining * rate, 1 / 30)
       this.tick(slice, input)
       remaining -= slice / rate
@@ -178,7 +178,6 @@ class StreetDrive implements DriveEngine {
       this.momentum = Math.sign(this.momentum) * Math.max(0, Math.abs(this.momentum) - resistance)
     }
     if (gas && this.momentum > 0) this.momentum -= this.momentum * this.momentum * 0.008 * dt
-    if (f.mission === 1) this.momentum = Math.min(this.momentum, learnerCruiseSpeed)
     const curvature = f.rain ? .16 + .13 * lock : .21 + .10 * lock
     const yawLimit = f.rain ? .98 + .30 * lock : 1.3 + .10 * lock
     f.heading = radians(f.heading + steer * Math.sign(this.momentum) *
@@ -230,12 +229,17 @@ class StreetDrive implements DriveEngine {
     this.say(reason, Infinity)
   }
 
+  private fine(message: string, amount: number) {
+    const f = this.frame
+    f.violations++; f.fines += amount; f.alert = Math.min(3, f.alert + 1)
+    this.say(message)
+  }
+
   private offence(key: string, message: string, amount: number, strict = false) {
     const f = this.frame
     if (this.rewarded.has('offence-' + key)) return
     this.rewarded.add('offence-' + key)
-    f.violations++; f.fines += amount; f.alert = Math.min(3, f.alert + 1)
-    this.say(message)
+    this.fine(message, amount)
     if (strict) {
       f.chaseUntil = f.time + 2.4
       this.chaseOrigin = message
@@ -261,9 +265,14 @@ class StreetDrive implements DriveEngine {
   private checkSpeed(dt: number) {
     const f = this.frame
     const limit = activeSpeedLimit(f.mission, f.d)
-    this.overspeed = limit !== undefined && speedometerKmh(f.speed) > limit ? this.overspeed + dt : 0
-    if (this.overspeed > 0.5) {
-      this.offence('speed', 'Over the ' + limit + ' km/h limit. Ease off the gas.', 500, f.mission === 1 || f.mission === 2)
+    if (limit === undefined || speedometerKmh(f.speed) <= limit) {
+      this.overspeed = 0
+      return
+    }
+    const previous = this.overspeed
+    this.overspeed += dt
+    if (previous <= .5 && this.overspeed > .5) {
+      this.fine(`₹500 speeding fine · ${limit} km/h limit. Ease off the gas.`, 500)
       f.smoothness = Math.min(78, f.smoothness)
     }
   }

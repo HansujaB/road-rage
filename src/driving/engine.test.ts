@@ -56,6 +56,19 @@ function carefulDriver(f: DriveFrame): DriveInput {
 }
 
 describe('Indian driving routes', () => {
+  it.each([1, 2] as const)('issues a speeding ticket and keeps mission %i running after the limit sign', mission => {
+    const engine = chapterEngine(mission)
+    const f = engine.frame
+    const sign = f.marks.find(mark => mark.kind === 'limit')!
+    for (let i = 0; i < 200 * 30 && f.d < sign.d; i++) engine.step(dt, carefulDriver(f))
+    expect(f.d).toBeGreaterThanOrEqual(sign.d)
+    const gas = { ...idle, throttle: 1 }
+    for (let i = 0; i < 120 && f.fines === 0; i++) engine.step(dt, gas)
+    expect(f).toMatchObject({ status: 'driving', fines: 500, violations: 1, chaseUntil: 0 })
+    expect(f.speed * 3.6).toBeGreaterThan(40)
+    expect(f.feedback).toContain('₹500')
+  })
+
   it.each([
     [0, 0, 30, 0, licenceRoad.stop],
     [0, 14, 30, licenceRoad.stop - 22, licenceRoad.stop],

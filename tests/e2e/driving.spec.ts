@@ -86,6 +86,23 @@ async function leaveHomeAndBoard(page: Page, { home, touch = false, capture = fa
   await expect(speed(page)).toHaveText('0')
 }
 
+async function driveToLesson(page: Page, button: Locator, cruise: number) {
+  const deadline = Date.now() + 45_000
+  let gas = false
+  try {
+    while (Date.now() < deadline) {
+      const kmh = await page.evaluate(() => document.querySelector('[data-value="speed"]')?.textContent)
+      if (kmh == null) break
+      const accelerate = Number(kmh) < cruise
+      if (accelerate && !gas) await page.keyboard.down('w')
+      if (!accelerate && gas) await page.keyboard.up('w')
+      gas = accelerate
+      await page.waitForTimeout(120)
+    }
+  } finally { await page.keyboard.up('w') }
+  await expect(button).toBeVisible()
+}
+
 // Drive with the keyboard and the same speedometer, signal and distance cues as the player.
 async function finishFirstRoute(page: Page) {
   let pedal = ''
@@ -121,7 +138,6 @@ async function finishFirstRoute(page: Page) {
         (signalLine && !clearedToEnter) || yielding || (state.target.includes('Motor Works') && distance <= 5)
       const cruise = distance > 30 ? 39 : crossing ? 7 : 12
       if (stop) await held(state.speed > 0 || pedal === 's' ? 's' : '')
-      else if (cruise === 39) await held('w')
       else if (state.speed > cruise + 2) await held('s')
       else if (state.speed < cruise - 2) await held('w')
       else if (state.speed >= cruise || pedal === 's') await held('')
@@ -152,10 +168,7 @@ test('Jason walks out from home, drives to Motor Works and hands the story to Lu
   await expect(stage(page)).toHaveAttribute('data-screen', 'foot')
   await leaveHomeAndBoard(page, { home: true, capture: true })
   await expect(stage(page)).toContainText(/Jason/i)
-  await page.keyboard.down('w')
-  try {
-    await expect(page.getByRole('button', { name: 'Come to a full stop' })).toBeVisible({ timeout: 45_000 })
-  } finally { await page.keyboard.up('w') }
+  await driveToLesson(page, page.getByRole('button', { name: 'Come to a full stop' }), 38)
   await expect(stage(page)).toHaveAttribute('data-screen', 'encounter')
   await expect(page.getByRole('button', { name: 'Accelerate' })).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath('roadside-stop-lesson.png') })
@@ -187,25 +200,9 @@ test('Lucia counts one gap and answers once at the auto stand, including after a
   await startIntro(page)
   await skipIntro(page)
   await leaveHomeAndBoard(page, { home: false })
-  const driveToLesson = async (button: Locator) => {
-    const deadline = Date.now() + 45_000
-    let gas = false
-    try {
-      while (Date.now() < deadline) {
-        const kmh = await page.evaluate(() => document.querySelector('[data-value="speed"]')?.textContent)
-        if (kmh == null) break
-        const accelerate = Number(kmh) < 17
-        if (accelerate && !gas) await page.keyboard.down('w')
-        if (!accelerate && gas) await page.keyboard.up('w')
-        gas = accelerate
-        await page.waitForTimeout(120)
-      }
-    } finally { await page.keyboard.up('w') }
-    await expect(button).toBeVisible()
-  }
 
   const count = page.getByRole('button', { name: 'Start count', exact: true })
-  await driveToLesson(count)
+  await driveToLesson(page, count, 17)
   await count.dblclick()
   await expect(stage(page)).toHaveAttribute('data-screen', 'encounter')
   await page.keyboard.press('Escape')
@@ -219,7 +216,7 @@ test('Lucia counts one gap and answers once at the auto stand, including after a
   await expect(target).toContainText('Market traffic')
 
   const easeOff = page.getByRole('button', { name: 'Ease off and leave space' })
-  await driveToLesson(easeOff)
+  await driveToLesson(page, easeOff, 17)
   await easeOff.click()
   await expect(target).toContainText('Auto stand')
 

@@ -1,28 +1,48 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createDrive } from './engine'
-import { learnerCruiseSpeed, speedometerKmh } from './handling'
+import { speedometerKmh } from './handling'
 import { activeSpeedLimit, districtPoint, routeMarks } from './routes'
 import type { DriveInput } from './types'
 
 const step = 1 / 60
 const idle: DriveInput = { throttle: 0, brake: 0, steer: 0, lights: true, indicator: false, horn: false, interact: false }
 
-it.each([1/60, .25])('lets the learner hold gas below 40 with a faster arcade cruise at a %fs frame time', frameSeconds => {
-  const drive = createDrive(1)
-  const gas = { ...idle, throttle: 1 }
-  for (let i = 0; i < 3 / frameSeconds; i++) drive.step(frameSeconds, gas)
-  const before = drive.frame.d
-  expect(speedometerKmh(drive.frame.speed)).toBe(39)
-  for (let i = 0; i < 1 / frameSeconds; i++) drive.step(frameSeconds, gas)
-  expect(drive.frame.d - before).toBeCloseTo(learnerCruiseSpeed * 1.6, 3)
-  expect(drive.frame.violations).toBe(0)
+describe.each([1, 2, 3, 4] as const)('mission %i speed control', mission => {
+  it.each([1/60, .25])('travels at arcade pace at 40 and can accelerate beyond it with a %fs frame time', frameSeconds => {
+    const drive = createDrive(mission)
+    const gas = { ...idle, throttle: 1 }
+    for (let i = 0; i < 180 && speedometerKmh(drive.frame.speed) < 40; i++) drive.step(step, gas)
+    const before = drive.frame.d
+    const atLimit = drive.frame.speed
+    const hold = { ...idle, throttle: .008 * atLimit ** 2 / 4.5 }
+    for (let i = 0; i < 1 / frameSeconds; i++) drive.step(frameSeconds, hold)
+    expect(speedometerKmh(drive.frame.speed)).toBe(40)
+    expect(drive.frame.d - before).toBeCloseTo(atLimit * 1.6, 1)
+    expect(drive.frame.violations).toBe(0)
+    drive.step(.25, gas)
+    expect(speedometerKmh(drive.frame.speed)).toBeGreaterThan(40)
+  })
 })
 
-it('covers the same metres at an indicated 40 km/h on fast and slow renderers', () => {
-  // Hold the throttle for three seconds on an empty stretch of Hospital Road.
+it('fines a sustained speeding incident once and lets the driver slow down and carry on', () => {
+  const drive = createDrive(3)
+  drive.frame.x = -39.5
+  const gas = { ...idle, throttle: 1 }
+  for (let i = 0; i < 4 * 60; i++) drive.step(step, gas)
+  expect(drive.frame).toMatchObject({ status: 'driving', fines: 500, violations: 1, chaseUntil: 0 })
+  expect(drive.frame.feedback).toContain('₹500')
+  for (let i = 0; i < 120 && speedometerKmh(drive.frame.speed) > 37; i++) drive.step(step, { ...idle, brake: 1 })
+  expect(speedometerKmh(drive.frame.speed)).toBeLessThanOrEqual(37)
+  for (let i = 0; i < 60; i++) drive.step(step, gas)
+  expect(drive.frame).toMatchObject({ status: 'driving', fines: 1000, violations: 2, chaseUntil: 0 })
+})
+
+it('keeps free roam at real-time pace on fast and slow renderers', () => {
+  // Start on an empty stretch where there is no room ahead for a random encounter.
   const run = (frameSeconds: number) => {
-    const drive = createDrive(3)
+    const drive = createDrive(5)
     drive.frame.x = -39.5
+    drive.frame.d = 935
     for (let i = 0; i < Math.round(3 / frameSeconds); i++)
       drive.step(frameSeconds, { ...idle, throttle: .90 })
     return drive

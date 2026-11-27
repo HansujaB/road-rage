@@ -17,7 +17,7 @@ Each of the four missions saves checkpoints along the drive. Choose **Retry from
 
 To start over, choose **Reset game** on the title screen or in the pause menu. Confirm to clear your saved career and return to Mission 1.
 
-On Jason’s first drive, hold the accelerator to cruise at an indicated 39 km/h. The game clock gradually speeds up to 1.6× at cruising speed and returns to real time for parking. The stop sign and signal are 179 metres apart.
+All four story missions use the same driving pace. The game clock gradually speeds up to 1.6× at cruising speed and returns to real time for parking. You can accelerate past 40 km/h. Staying over a posted limit earns a ₹500 in-game fine per speeding incident, and the drive continues. On Jason’s first drive, the stop sign and signal are 179 metres apart.
 
 | Mission | Driver | On the road |
 | --- | --- | --- |
