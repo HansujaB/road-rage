@@ -2,7 +2,7 @@ import { driveControls } from './controls'
 import { createDrive } from './engine'
 import { beginChapter, interactOnFoot, stepOnFoot, takeControl, usePrompt, type StagingFrame } from './campaign'
 import { chapterEngine, districtFrame, roadsideEncounter, type Encounter } from './chapter-road'
-import { canDrive, progressKey, readProgress, settleDrive } from './progress'
+import { canDrive, freshProgress, progressKey, readProgress, settleDrive } from './progress'
 import { roadSound } from './sound'
 import type { DriveEngine, Mission, Progress } from './types'
 import { createDriveUI } from './ui'
@@ -16,8 +16,9 @@ function launch() {
   const world = createRoadWorld(canvas)
   const sound = roadSound()
   const listeners = new AbortController()
-  let progress: Progress
-  try { progress = readProgress(localStorage) } catch { progress = { completed: [], cash: 0, reputation: 0, xp: 0 } }
+  let storage: Storage | undefined
+  let progress: Progress = freshProgress()
+  try { storage = window.localStorage; progress = readProgress(storage) } catch { /* Play in memory when storage is unavailable. */ }
   let driving: DriveEngine | undefined
   let stage: StagingFrame | undefined
   let encounter: Encounter | undefined
@@ -31,8 +32,18 @@ function launch() {
   const pauseSheet = document.createElement('dialog')
   pauseSheet.className = 'drive-pause'
   pauseSheet.setAttribute('aria-label', 'Drive paused')
-  pauseSheet.innerHTML = '<h2>Drive paused</h2><button data-resume>Keep driving</button><button data-audio>Mute sound</button><button data-leave>Leave drive</button>'
+  pauseSheet.innerHTML = '<h2>Drive paused</h2><button data-resume>Keep driving</button><button data-audio>Mute sound</button><button data-leave>Leave drive</button><button data-reset>Reset game</button>'
   hud.after(pauseSheet)
+  const resetSheet = document.createElement('dialog')
+  resetSheet.className = 'drive-pause'
+  resetSheet.setAttribute('aria-labelledby', 'reset-title')
+  resetSheet.setAttribute('aria-describedby', 'reset-description')
+  resetSheet.innerHTML = `<h2 id="reset-title">Reset game?</h2>
+    <p id="reset-description">Start again at Mission 1. Your mission progress, cash, XP and reputation will be erased from this browser.</p>
+    <p role="alert" hidden></p>
+    <button type="button" data-cancel autofocus>Cancel</button><button type="button" data-confirm>Reset game</button>`
+  pauseSheet.after(resetSheet)
+  const resetError = resetSheet.querySelector<HTMLElement>('[role="alert"]')!
   const audioButton = pauseSheet.querySelector<HTMLButtonElement>('[data-audio]')!
 
   function mute() { audioButton.textContent = sound.mute() ? 'Enable sound' : 'Mute sound' }
@@ -41,7 +52,7 @@ function launch() {
     needsReport = false
     const settled = settleDrive(driving.frame, progress)
     progress = settled.progress
-    try { localStorage.setItem(progressKey, JSON.stringify(progress)) } catch { /* This session keeps its career. */ }
+    try { storage?.setItem(progressKey, JSON.stringify(progress)) } catch { /* This session keeps its career. */ }
     return settled.payout
   }
   function leave() {
@@ -60,6 +71,27 @@ function launch() {
     paused = false
     lastTime = performance.now()
     canvas.focus({ preventScroll: true })
+  }
+  function askReset() {
+    resetError.hidden = true
+    resetSheet.showModal()
+  }
+  function startFresh() {
+    if (resetSheet.open) resetSheet.close()
+    needsReport = false // Discard the current drive before leaving, including any pending payout.
+    progress = freshProgress()
+    leave()
+    hud.querySelector<HTMLButtonElement>('[data-do="brief"]')?.focus({ preventScroll: true })
+  }
+  function confirmReset() {
+    try {
+      storage?.removeItem(progressKey)
+    } catch {
+      resetError.textContent = 'Your browser could not erase the save. Check its storage settings and try again.'
+      resetError.hidden = false
+      return
+    }
+    startFresh()
   }
   function pause() {
     if (!driving || !stage || stage.phase === 'intro' || driving.frame.status !== 'driving') { leave(); return }
@@ -110,12 +142,18 @@ function launch() {
 
   pauseSheet.querySelector('[data-resume]')!.addEventListener('click', resume)
   pauseSheet.querySelector('[data-leave]')!.addEventListener('click', leave)
+  pauseSheet.querySelector('[data-reset]')!.addEventListener('click', askReset)
+  resetSheet.querySelector('[data-cancel]')!.addEventListener('click', () => resetSheet.close())
+  resetSheet.querySelector('[data-confirm]')!.addEventListener('click', confirmReset)
   audioButton.addEventListener('click', mute)
   pauseSheet.addEventListener('cancel', event => { event.preventDefault(); resume() })
   const controls = driveControls(() => Boolean(driving?.frame.status === 'driving' && stage && stage.phase !== 'intro' && !encounter && !paused), pause, use)
-  const ui = createDriveUI(hud, { intro, start, use, swap, menu: pause, control: controls.touch })
+  const ui = createDriveUI(hud, { intro, start, use, swap, menu: pause, reset: askReset, control: controls.touch })
+  window.addEventListener('storage', event => {
+    if (event.storageArea === storage && event.key === progressKey && event.newValue === null) startFresh()
+  }, { signal: listeners.signal })
   window.addEventListener('keydown', event => {
-    if (event.repeat || event.metaKey || event.altKey || event.ctrlKey) return
+    if (resetSheet.open || event.repeat || event.metaKey || event.altKey || event.ctrlKey) return
     if (event.code === 'Escape' && !event.defaultPrevented && !pauseSheet.open) {
       if (encounter) pause()
       else if (!driving || stage?.phase === 'intro' || driving.frame.status !== 'driving') leave()
@@ -175,6 +213,7 @@ function launch() {
     ui.dispose()
     sound.dispose()
     pauseSheet.remove()
+    resetSheet.remove()
     world.dispose()
   }
 }

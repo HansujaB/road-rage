@@ -248,6 +248,61 @@ test('post-campaign drivers can switch seats while parked', async ({ page }) => 
   } finally { await page.keyboard.up('w') }
 })
 
+test.describe('Reset game', () => {
+  const careerKey = 'road-rage-india.career.v1'
+  const career = JSON.stringify({ completed: [1], cash: 2000, xp: 100, reputation: 15 })
+  const preferenceKey = 'other-game.sound'
+
+  test.use({
+    storageState: async ({ baseURL }, useState) => {
+      await useState({ cookies: [], origins: [{
+        origin: new URL(baseURL!).origin,
+        localStorage: [{ name: careerKey, value: career }, { name: preferenceKey, value: 'muted' }]
+      }] })
+    }
+  })
+
+  for (const entry of ['title', 'pause']) {
+    test(`cancel and confirm from the ${entry} screen`, async ({ page }) => {
+      await page.goto('/')
+      const missionTwo = page.getByRole('heading', { name: 'Bumper to Bumper' })
+      await expect(missionTwo).toBeVisible()
+      const pauseMenu = page.getByRole('dialog', { name: 'Drive paused' })
+      if (entry === 'pause') {
+        await page.getByRole('button', { name: 'Start mission' }).click()
+        await skipIntro(page)
+        await leaveHomeAndBoard(page, { home: false })
+        await page.keyboard.press('Escape')
+        await expect(pauseMenu).toBeVisible()
+      }
+
+      const openReset = (entry === 'pause' ? pauseMenu : stage(page)).getByRole('button', { name: 'Reset game', exact: true })
+      const confirmation = page.getByRole('dialog', { name: 'Reset game?', exact: true })
+      await openReset.click()
+      await confirmation.getByRole('button', { name: 'Cancel' }).click()
+      await expect(confirmation).toBeHidden()
+      expect(await page.evaluate(key => localStorage.getItem(key), careerKey)).toBe(career)
+      if (entry === 'pause') {
+        await pauseMenu.getByRole('button', { name: 'Keep driving' }).click()
+        await expect(stage(page)).toHaveAttribute('data-screen', 'hud')
+        await page.keyboard.press('Escape')
+      } else {
+        await expect(missionTwo).toBeVisible()
+      }
+
+      await openReset.click()
+      await confirmation.getByRole('button', { name: 'Reset game', exact: true }).click()
+      const missionOne = page.getByRole('heading', { name: 'License to Survive' })
+      await expect(missionOne).toBeVisible()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await page.reload()
+      await expect(missionOne).toBeVisible()
+      expect(await page.evaluate(key => localStorage.getItem(key), careerKey)).toBeNull()
+      expect(await page.evaluate(key => localStorage.getItem(key), preferenceKey)).toBe('muted')
+    })
+  }
+})
+
 test.describe('phone driver', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   test('Lucia walks to the car at Motor Works, opens it and operates the gas pedal', async ({ page }) => {

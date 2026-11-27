@@ -15,6 +15,7 @@ interface DriveActions {
   swap(): void
   start(mission: Mission): void
   menu(): void
+  reset(): void
   control(key: ControlKey, down: boolean): void
 }
 
@@ -78,6 +79,7 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
       ${button('brief', active === 5 ? 'Enter free roam' : 'Start mission', 'rr-primary')}</div>
       <details class="rr-drawer"><summary>Mission list <small>${p.completed.length} / 4</small></summary>${others}</details>
       ${p.completed.length || p.xp || p.cash ? `<p class="rr-wallet">${money(p.cash)} &nbsp;·&nbsp; ${p.xp} XP &nbsp;·&nbsp; ${p.reputation} rep</p>` : ''}
+      ${button('reset', 'Reset game', 'rr-text')}
       </div></section>`)
   }
 
@@ -323,6 +325,7 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
       case 'papers': return finishEncounter()
       case 'retry': return begin(active)
       case 'menu': return actions.menu()
+      case 'reset': return actions.reset()
       case 'next': return begin(Math.min(5, active + 1) as Mission)
     }
     if (el.dataset.control && event.detail === 0) {

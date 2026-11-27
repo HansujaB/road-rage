@@ -2,7 +2,7 @@ import type { DriveFrame, Mission, Progress } from './types'
 
 export const progressKey = 'road-rage-india.career.v1'
 const rewards = [0, 2000, 4000, 7000, 10000, 0]
-const fresh = (): Progress => ({ completed: [], cash: 0, xp: 0, reputation: 0 })
+export const freshProgress = (): Progress => ({ completed: [], cash: 0, xp: 0, reputation: 0 })
 
 function number(value: unknown) {
   return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0
@@ -11,12 +11,12 @@ function number(value: unknown) {
 export function readProgress(storage: Pick<Storage, 'getItem'>): Progress {
   try {
     const saved = JSON.parse(storage.getItem(progressKey) ?? 'null')
-    if (!saved || !Array.isArray(saved.completed)) return fresh()
+    if (!saved || !Array.isArray(saved.completed)) return freshProgress()
     const completed: number[] = []
     for (let i = 1; i <= 4 && saved.completed.includes(i); i++) completed.push(i)
     return { completed, cash: number(saved.cash), xp: number(saved.xp), reputation: number(saved.reputation) }
   } catch {
-    return fresh()
+    return freshProgress()
   }
 }
 
