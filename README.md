@@ -4,7 +4,7 @@ A browser driving game set on the Vice City waterfront. Play as Jason and Lucia 
 
 ## Play locally
 
-Use Node.js 22.12 or later. From this branch, run:
+Use Node.js 22.12 or later. Run these commands in the project directory.
 
 ```sh
 npm ci
@@ -26,7 +26,7 @@ Continue from the mission report to hand the story to the next character. Finish
 
 Use **WASD** or the **arrow keys** to walk. Press **E** at the front door to leave home. Walk to the driver's side, press **E** to open the door, then press **E** again to sit down. You can also click or tap the interaction prompt.
 
-Once seated, use **WASD** or the **arrow keys** to drive. Brake with **S**, **↓** or **Space**. At rest, release and press the brake again to reverse. **Q** operates the left indicator, **L** the headlights, **H** the horn and **E** the checkpoint interaction. **Esc** pauses the drive and **M** toggles sound. Touch devices have on-screen controls.
+Once seated, use **WASD** or the **arrow keys** to drive. Brake with **S**, **↓** or **Space**. At rest, release and press the brake again to reverse. **Q** operates the left indicator, **L** the headlights and **H** the horn. At the police checkpoint, stop in the gold bay to show the papers. **Esc** pauses the drive and **M** toggles sound. Touch devices have on-screen controls.
 
 ## Development
 

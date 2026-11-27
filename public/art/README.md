@@ -11,7 +11,3 @@ All geometry in `public/art/*.glb` and the world, character and vehicle modules 
 
 No imported Kenney assets are shipped. The scene makes its signs at runtime with browser canvas and has no external font or texture requests. The avatar study is not currently requested by the game; The cast’s animation is procedural and the GLB does not contain animation clips. The ferry detail remains optional if loading fails.
 
-## Capture and review status
-
-S01–S04 are implemented as live perspective scenery, but greybox/final capture comparison and human visual approval are pending an integrated build. The release record in `qa/RELEASE.md` identifies the measured browser, viewport, bundle and outstanding physical-device checks. Source references and reference-tracing overlays remain pending; no third-party reference imagery is embedded in the build.
-

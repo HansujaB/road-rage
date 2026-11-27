@@ -6,13 +6,12 @@ playwright-report/
 !.env.example
 *.log
 
-# Local test runs, coverage and screenshots
+# Local project planning, QA captures and test output
+/plan.md
+/qa/
 /coverage/
 /blob-report/
 /playwright/.cache/
-/qa/screenshots/
-/qa/*.png
-/qa/RELEASE.md
 *.tsbuildinfo
 
 # Workstation-specific settings and OS metadata
