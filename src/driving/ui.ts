@@ -1,7 +1,8 @@
 import { chapters, documents, documentsSource, routes } from './curriculum'
 import type { StagingFrame } from './campaign'
 import { drawRadar } from './radar'
-import type { ControlKey, DriveFrame, Mission, Progress } from './types'
+import { roadGuidance } from './navigation'
+import type { ControlKey, DriveFrame, Mission, Progress, RoadPoint } from './types'
 import '@fontsource/atkinson-hyperlegible-next/latin-400.css'
 import '@fontsource/atkinson-hyperlegible-next/latin-700.css'
 import '@fontsource/barlow-condensed/latin-800.css'
@@ -32,6 +33,7 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
   let resumeRoad: (() => void) | undefined
   let gapTime = 0
   let lastFrameTime = -1
+  let previousPosition: RoadPoint | undefined
   let hudNodes: Record<string, HTMLElement> = {}
   const listeners = new AbortController()
   const options = { signal: listeners.signal }
@@ -232,7 +234,7 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     const aux = touch('lights', 'Headlights', 'Lights') + touch('indicator', 'Left indicator', 'Signal') +
       touch('horn', 'Horn') + touch('interact', 'Interact', 'Use')
     surface('hud', `<div class="rr-drive">
-      <div class="rr-order"><p class="rr-meta"><b data-value="lead"></b> · ${routes[active].title}</p><strong data-value="objective"></strong><span data-value="target"></span></div>
+      <div class="rr-order"><p class="rr-meta"><b data-value="lead"></b> · ${routes[active].title}</p><strong data-value="objective"></strong><span data-value="target"></span><span class="rr-route-warning" role="status" data-value="navigation"></span></div>
       ${button('menu', 'Pause', 'rr-hud-menu')}
       ${active === 5 ? '<button type="button" class="rr-swap" data-do="swap" hidden></button>' : ''}
       <div class="rr-message" role="status" data-value="feedback"></div>
@@ -240,11 +242,12 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
       <div class="rr-speed"><b data-value="speed">0</b> km/h</div></div>
       <div class="rr-condition">${meter('health', 'Health')}${meter('damage', 'Damage')}${active === 3 ? meter('friendHealth', 'Niko') : ''}
       <span data-value="alert"></span><span data-value="state"></span></div>
-      <details class="rr-keys"><summary>Controls</summary><div><b>W / ↑</b> Gas <b>S / ↓</b> Brake · press again to reverse <b>A D / ← →</b> Steer <b>Q</b> Left indicator <b>L</b> Headlights <b>H</b> Horn <b>E</b> Interact <b>M</b> Mute <b>Esc</b> Pause</div></details>
+      <details class="rr-keys"><summary>Controls</summary><div><b>W / ↑</b> Gas <b>S / ↓</b> Brake · press again to reverse <b>A D / ← →</b> Steer <b>U-turn</b> Slow to walking pace, hold steer and ease on the gas <b>Q</b> Left indicator <b>L</b> Headlights <b>H</b> Horn <b>E</b> Interact <b>M</b> Mute <b>Esc</b> Pause</div></details>
       <div class="rr-touch"><div class="rr-steer">${touch('left', 'Steer left', '◀')}${touch('right', 'Steer right', '▶')}</div><div class="rr-aux">${aux}</div><div class="rr-pedals">${touch('brake', 'Brake or reverse', 'Brake')}${touch('gas', 'Accelerate', 'Gas')}</div></div>
       </div>`)
     hudNodes = Object.fromEntries(Array.from(root.querySelectorAll<HTMLElement>('[data-value]')).map(node => [node.dataset.value!, node]))
     lastFrameTime = -1
+    previousPosition = undefined
   }
 
   function setText(key: string, value: string) {
@@ -266,13 +269,16 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     setText('objective', frame.objective)
     const distance = Math.round(Math.hypot(frame.target.x - frame.x, frame.target.d - frame.d))
     setText('target', frame.target.label ? `${frame.target.label} · ${distance} m` : '')
+    const guidance = roadGuidance(frame, previousPosition)
+    previousPosition = { x: frame.x, d: frame.d }
+    setText('navigation', guidance.warning)
     setText('feedback', frame.feedback)
     setText('alert', frame.alert ? `Police alert ${frame.alert}` : '')
     setText('state', [frame.indicator && '◀ Signal', frame.lights && 'Lights on'].filter(Boolean).join(' · '))
     for (const key of ['health', 'damage', 'friendHealth'] as const) {
       if (hudNodes[key]) (hudNodes[key] as HTMLProgressElement).value = frame[key]
     }
-    drawRadar(root.querySelector('canvas')!, frame)
+    drawRadar(root.querySelector('canvas')!, frame, guidance.route)
   }
 
   function report(frame: DriveFrame, p: Progress, payout: number) {

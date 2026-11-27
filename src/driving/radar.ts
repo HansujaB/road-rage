@@ -1,7 +1,7 @@
-import type { DriveFrame } from './types'
+import type { DriveFrame, RoadPoint } from './types'
 
 /** Fixed north-up street map. Off-screen destinations stay visible on the rim. */
-export function drawRadar(canvas: HTMLCanvasElement, frame: DriveFrame) {
+export function drawRadar(canvas: HTMLCanvasElement, frame: DriveFrame, route: readonly RoadPoint[]) {
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   const size = canvas.width
@@ -22,6 +22,15 @@ export function drawRadar(canvas: HTMLCanvasElement, frame: DriveFrame) {
     ctx.beginPath()
     ctx.moveTo(px(x), 0)
     ctx.lineTo(px(x), size)
+    ctx.stroke()
+  }
+  if (route.length > 1) {
+    ctx.beginPath()
+    ctx.moveTo(px(route[0].x), py(route[0].d))
+    for (const step of route.slice(1)) ctx.lineTo(px(step.x), py(step.d))
+    ctx.strokeStyle = '#83e5d8'
+    ctx.lineWidth = 3.5
+    ctx.lineJoin = 'round'
     ctx.stroke()
   }
   ctx.fillStyle = '#dfd7b9'
