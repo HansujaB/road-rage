@@ -107,7 +107,7 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
         <div class="rr-scene-story">
           <p data-cast>${shot.character}</p>
           <h2>${routes[m].title}</h2>
-          <div class="rr-subtitles" aria-live="polite" aria-atomic="true"><b data-speaker></b><span data-dialogue></span></div>
+          <div class="rr-subtitles" aria-live="polite" aria-atomic="true"><b data-speaker></b> <span data-dialogue></span></div>
         </div>
         <footer>${button('skip', 'Skip intro', 'rr-scene-skip')}<button type="button" data-do="advance" data-focus>Continue</button></footer>
       </section>`)
@@ -119,7 +119,7 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     if (stage !== 'intro' || active === 5) return
     const lines = chapters[active].dialogue
     const [speaker, words] = lines[line]
-    root.querySelector('[data-speaker]')!.textContent = speaker
+    root.querySelector('[data-speaker]')!.textContent = `${speaker}:`
     root.querySelector('[data-dialogue]')!.textContent = words
     root.querySelector('[data-do="advance"]')!.textContent = line === lines.length - 1 ? 'Begin mission' : 'Continue'
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
