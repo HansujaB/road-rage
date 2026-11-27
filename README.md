@@ -1,6 +1,6 @@
 # Road Rage: India
 
-A browser driving game set on the Vice City waterfront. Play as Jason and Lucia over a weekend at **18 Palmetto Lane, Ocean Beach**. Walk through their shared flat, go outside and open the hatchback’s right-hand door. The weekend takes you past autos, tea stalls and a monsoon diversion.
+A browser driving game set on the Vice City waterfront. Play as Jason and Lucia over a weekend at **18 Palmetto Lane, Ocean Beach**. Walk through their shared flat, go outside and open the dark-blue fastback’s right-hand door. The weekend takes you past autos, tea stalls and a monsoon diversion.
 
 ## Play locally
 

@@ -1,4 +1,5 @@
 import { canWalkAtHome, HOME_DOOR } from './home-layout'
+import { fastbackHalfLength, fastbackHalfWidth } from './handling'
 import type { DriveInput, Mission } from './types'
 
 export type CampaignLead = 'jason' | 'lucia'
@@ -67,7 +68,8 @@ export function interactOnFoot(s: StagingFrame) {
 function walkable(s: StagingFrame, x: number, z: number) {
   if (s.inside) return canWalkAtHome(x, z)
   if (Math.abs(x) > 5 || z < -4.5 || z > 10.65) return false
-  return Math.abs(x) >= 1.04 || Math.abs(z) >= 2.25
+  // Include shoulder clearance around the fastback's fenders and bumpers.
+  return Math.abs(x) >= fastbackHalfWidth + .27 || Math.abs(z) >= fastbackHalfLength + .27
 }
 
 export function stepOnFoot(s: StagingFrame, dt: number, input: DriveInput) {

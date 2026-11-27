@@ -1,7 +1,7 @@
 import type { DriveEngine, DriveFrame, DriveInput, Mission } from './types'
 import { actor, checkpointBay, cityTraffic, eventNames, events, inCheckpointBay, onRoad, routeMarks, starts, streetEventObjects, target } from './routes'
 import type { Actor, StreetEvent } from './routes'
-import { parkingLock } from './handling'
+import { fastbackHalfLength, fastbackHalfWidth, parkingLock } from './handling'
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 const radians = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
@@ -256,8 +256,8 @@ class StreetDrive implements DriveEngine {
       const delta = f.heading - npc.heading
       const side = Math.abs(dx * Math.cos(npc.heading) - dd * Math.sin(npc.heading))
       const ahead = Math.abs(dx * Math.sin(npc.heading) + dd * Math.cos(npc.heading))
-      const lateralLimit = width + 0.8 * Math.abs(Math.cos(delta)) + 1.6 * Math.abs(Math.sin(delta))
-      const forwardLimit = length + 1.6 * Math.abs(Math.cos(delta)) + 0.8 * Math.abs(Math.sin(delta))
+      const lateralLimit = width + fastbackHalfWidth * Math.abs(Math.cos(delta)) + fastbackHalfLength * Math.abs(Math.sin(delta))
+      const forwardLimit = length + fastbackHalfLength * Math.abs(Math.cos(delta)) + fastbackHalfWidth * Math.abs(Math.sin(delta))
       const parked = npc.id.startsWith('parked-')
       if (parked && (side > lateralLimit + .15 || ahead > forwardLimit + .15)) this.contacts.delete(npc.id)
       if (parked && side < lateralLimit && ahead < forwardLimit) {

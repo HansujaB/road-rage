@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { DriveFrame } from './types'
-import { actorModel, hatchback } from './road-models'
+import { actorModel } from './road-models'
+import { createPlayerCar } from './player-car'
 import { block, card } from './road-art'
 import { makeDistrict } from './road-district'
 import { makeMark } from './road-marks'
@@ -63,12 +64,13 @@ export function createRoadWorld(canvas:HTMLCanvasElement){
   const interior=new T.Scene()
   const updateFire=makeHome(interior)
   const setHomeWeather=makeHomeGarden(interior)
-  const player=hatchback(undefined,true,true);scene.add(player)
-  const hinge=player.getObjectByName('Driver door hinge')!
-  const placeFriends=createFriends(scene,interior,player)
+  const car=createPlayerCar()
+  const player=car.root;scene.add(player)
+  const friends=createFriends(scene,interior,player)
   const beams=headlamps(player)
   const indicators=new T.Group();player.add(indicators)
-  for(const z of [-1.89,1.68])block(indicators,'#ffb52b',-.785,.77,z,.16,.10,.08)
+  block(indicators,'#ffb52b',-.72,.55,-2.28,.15,.055,.045)
+  block(indicators,'#ffb52b',-.70,.76,2.31,.16,.052,.045)
   const rain=rainLayer(scene)
   const signalOff='#423d3e',signalColors={red:'#ff4e44',amber:'#ffbe4e',green:'#55e898'}
   const actors=new Map<string,{group:T.Group;kind:string}>()
@@ -206,8 +208,8 @@ export function createRoadWorld(canvas:HTMLCanvasElement){
         lookGoal.set(f.x+sx*4.9,1.13,-f.d-cz*4.9)
       }
     }
-    hinge.rotation.y=(stage?.door??0)*1.17
-    placeFriends(f,preview,stage)
+    car.setDoor(stage?.door??0)
+    friends.placeFriends(f,preview,stage)
     camera.position.lerp(cameraGoal,snap?1:1-Math.exp(-dt*10))
     aim.lerp(lookGoal,snap?1:1-Math.exp(-dt*13))
     camera.lookAt(aim);sky.position.copy(camera.position)
@@ -223,6 +225,8 @@ export function createRoadWorld(canvas:HTMLCanvasElement){
     renderer.render(inside?interior:scene,camera)
   }
   return {render,dispose(){
+    car.dispose()
+    friends.dispose()
     const geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>()
     for(const root of [scene,interior,...models.values()])root.traverse(node=>{
       if(node instanceof T.Mesh || node instanceof T.LineSegments){
