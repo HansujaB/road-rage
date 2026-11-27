@@ -67,6 +67,8 @@ export interface DriveFrame extends RoadPoint {
 
 export interface DriveEngine {
   frame: DriveFrame
+  readonly checkpointLabel: string | undefined
+  retryCheckpoint(): boolean
   step(dt: number, input: DriveInput): void
   presentCheckpointPapers(): void
 }

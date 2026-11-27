@@ -15,6 +15,26 @@ const objectives = {
   5: 'Explore the streets. Leave room for the unexpected.',
 }
 
+// Restart in the legal lane, facing along the route, even if the player reached
+// an objective while reversing or approaching from a side street.
+type RestartPoint = readonly [name: string, x: number, d: number]
+const firstApproach: Partial<Record<Mission, RestartPoint>> = {
+  1: ['STOP sign approach', -3.5, 14],
+  2: ['Market approach', -3.5, 10],
+  3: ['Rainy waterfront', -3.5, 13],
+  4: ['Police checkpoint approach', -3.5, 27],
+}
+
+interface MissionCheckpoint {
+  label: string
+  frame: DriveFrame
+  stage: number
+  stageTime: number
+  crossingAt?: number
+  signalEpoch: number
+  rewarded: Set<string>
+}
+
 class StreetDrive implements DriveEngine {
   readonly frame: DriveFrame
   private stage = 0
@@ -35,6 +55,8 @@ class StreetDrive implements DriveEngine {
   private lastImpact = -4
   private signalEpoch = 0
   private responseStart?: number
+  private savedCheckpoint?: MissionCheckpoint
+  private approaching?: RestartPoint
 
   constructor(mission: Mission, private readonly roadAllows = onRoad) {
     this.frame = {
@@ -46,6 +68,39 @@ class StreetDrive implements DriveEngine {
       status: 'driving', rank: 'S',
     }
     this.updateTraffic()
+    this.approaching = firstApproach[mission]
+    if (this.approaching) this.saveCheckpoint(['In the driver’s seat', this.frame.x, this.frame.d])
+  }
+
+  get checkpointLabel() { return this.savedCheckpoint?.label }
+
+  private saveCheckpoint([label, x, d]: RestartPoint) {
+    this.savedCheckpoint = {
+      label, frame: structuredClone({ ...this.frame, x, d, heading: 0, speed: 0, actors: [] }),
+      stage: this.stage, stageTime: this.stageTime, crossingAt: this.crossingAt,
+      signalEpoch: this.signalEpoch, rewarded: new Set(this.rewarded),
+    }
+  }
+
+  retryCheckpoint() {
+    const saved = this.savedCheckpoint
+    if (!saved || this.frame.status !== 'failed') return false
+    Object.assign(this.frame, structuredClone(saved.frame))
+    this.stage = saved.stage
+    this.stageTime = saved.stageTime
+    this.crossingAt = saved.crossingAt
+    this.signalEpoch = saved.signalEpoch
+    this.rewarded.clear()
+    for (const key of saved.rewarded) this.rewarded.add(key)
+    this.contacts.clear()
+    this.chaseOrigin = ''
+    this.momentum = this.stoppedFor = this.overspeed = 0
+    this.previousBrake = this.reversing = false
+    this.responseStart = undefined
+    this.lastImpact = -4
+    this.updateTraffic()
+    this.say('Back at checkpoint · ' + saved.label)
+    return true
   }
 
   step(dt: number, input: DriveInput) {
@@ -75,6 +130,10 @@ class StreetDrive implements DriveEngine {
     }
     this.checkSpeed(dt)
     if (f.chaseUntil || f.status !== 'driving') return
+    if (this.approaching && f.d >= this.approaching[2]) {
+      this.saveCheckpoint(this.approaching)
+      this.approaching = undefined
+    }
     switch (f.mission) {
       case 1: this.licence(dt); break
       case 2: this.parcel(input); break
@@ -137,12 +196,13 @@ class StreetDrive implements DriveEngine {
     if (text) this.say(text)
   }
 
-  private next(x: number, d: number, label: string, instruction: string) {
+  private next(x: number, d: number, label: string, instruction: string, restart: RestartPoint) {
     this.stage++
     this.stageTime = this.frame.time
     this.stoppedFor = 0
     this.frame.target = target(x, d, label)
     this.frame.objective = instruction
+    this.saveCheckpoint(restart)
   }
 
   private finish(success: boolean, reason: string) {
@@ -181,7 +241,7 @@ class StreetDrive implements DriveEngine {
     f.smoothness = Math.max(0, f.smoothness - 12)
     this.momentum = 0; f.speed = 0
     this.say(reason)
-    if (f.health <= 0 || f.damage >= 100 || f.friendHealth <= 0) this.finish(false, 'Drive ended. Return to the last mission start.')
+    if (f.health <= 0 || f.damage >= 100 || f.friendHealth <= 0) this.finish(false, 'Drive ended after too much damage.')
     else if (f.mission <= 2 || vulnerable) this.finish(false, reason)
   }
 
@@ -301,19 +361,22 @@ class StreetDrive implements DriveEngine {
         else this.stoppedFor = 0
         if (this.stoppedFor > 0.3) {
           this.award('stop', 50)
-          this.next(-3.5, 52, 'Traffic signal', 'Stop behind the signal line. Go when green and clear.')
+          this.next(-3.5, 52, 'Traffic signal', 'Stop behind the signal line. Go when green and clear.', ['STOP sign cleared', -3.5, 26])
         } else if (f.d > 29.3) this.offence('stop', 'Missed STOP. Stop with the bonnet behind the line.', 500, true)
         break
       case 1:
         if (f.d > 50.45) { this.offence('red', 'Red light. Stop before the white line.', 500, true); break }
-        if (f.d > 35) { this.signalEpoch = f.time; this.next(-3.5, 52, 'Traffic signal', 'Wait for green. Check the junction before proceeding.') }
+        if (f.d > 35) {
+          this.signalEpoch = f.time
+          this.next(-3.5, 52, 'Traffic signal', 'Wait for green. Check the junction before proceeding.', ['Traffic signal approach', -3.5, 36])
+        }
         break
       case 2:
         if (f.d > 50.45) {
           if (f.signal === 'red' || Math.abs(f.x) >= 8) this.offence('red', 'Red light. Stop before the white line.', 500, true)
           else {
             this.award('signal', 75)
-            this.next(-3.5, 104, 'Zebra crossing', 'Continue straight. Give way at the zebra crossing.')
+            this.next(-3.5, 104, 'Zebra crossing', 'Continue straight. Give way at the zebra crossing.', ['Junction cleared', -3.5, 53])
           }
         }
         break
@@ -321,7 +384,7 @@ class StreetDrive implements DriveEngine {
         if (f.d > 101.8 && !this.crossingClear()) this.offence('crossing', 'Crossing occupied. Wait behind the stripes.', 500, true)
         else if (f.d > 106) {
           this.award('cross', 100)
-          this.next(-5, 147, 'Motor Works', 'Park by the mechanic’s shop.')
+          this.next(-5, 147, 'Motor Works', 'Park by the mechanic’s shop.', ['Zebra crossing cleared', -3.5, 109])
         }
         break
       default: if (this.parked()) this.finish(true, 'Keys checked. Learner’s permit earned.')
@@ -336,7 +399,7 @@ class StreetDrive implements DriveEngine {
     }
     if (this.stage === 0 && f.d > 36) {
       this.award('bike', 100, 'Bike clear. Good anticipation.')
-      this.next(-3.5, 68, 'Auto stand', 'Auto stopping ahead. Keep a three-second gap.')
+      this.next(-3.5, 68, 'Auto stand', 'Auto stopping ahead. Keep a three-second gap.', ['Market bike cleared', -3.5, 36])
     } else if (this.stage === 1) {
       const lead = f.actors.find(a => a.id === 'lead')
       if (lead) {
@@ -350,13 +413,13 @@ class StreetDrive implements DriveEngine {
       }
       if (f.d > 79) {
         if (f.response >= 90) this.award('gap', 100, 'Space held +100 XP')
-        this.next(-3.5, 123, 'Market crossing', 'The bus hides the crossing. Approach slowly.')
+        this.next(-3.5, 123, 'Market crossing', 'The bus hides the crossing. Approach slowly.', ['Auto stand cleared', -3.5, 79])
       }
     } else if (this.stage === 2) {
       if (f.d > 120.5 && !this.crossingClear()) this.offence('crossing', 'Pedestrian still crossing. Delivery interrupted.', 500, true)
       else if (f.d > 126) {
         this.award('predict', 100, 'Crossing clear +100 XP')
-        this.next(-5, 143, 'Parcel desk', 'Pull up at the parcel desk and stop.')
+        this.next(-5, 143, 'Parcel desk', 'Pull up at the parcel desk and stop.', ['Market crossing cleared', -3.5, 128])
       }
     } else if (this.stage === 3 && this.parked()) this.finish(true, 'Parcel delivered in one piece.')
   }
@@ -384,18 +447,20 @@ class StreetDrive implements DriveEngine {
     }
     if (f.friendHealth <= 0 || f.damage >= 100) { this.finish(false, 'Hospital run interrupted by damage.'); return }
     if (this.stage === 0 && f.d >= 30 && f.d < 54) f.objective = 'Left turn ahead. Slow down for the hospital diversion.'
-    if (this.stage === 0 && f.d >= 54) this.next(-36, 60, 'Turn left', 'Flood ahead. Take the left turn at the junction.')
+    if (this.stage === 0 && f.d >= 54) this.next(-36, 60, 'Turn left', 'Flood ahead. Take the left turn at the junction.', ['Flood diversion', -3.5, 54])
     if (this.stage === 1 && f.x <= -31 && Math.abs(f.d - 60) <= 8) {
       this.award('divert', 100)
-      this.next(-39.5, 108, 'Hospital Road', 'Turn right onto Hospital Road. Keep left.')
+      this.next(-39.5, 108, 'Hospital Road', 'Turn right onto Hospital Road. Keep left.', ['Hospital Road junction', -39.5, 60])
     }
-    if (this.stage === 2 && f.x < -27 && f.d > 109) this.next(-39.5, 152, 'Emergency entrance', 'Watch for the stray animal. Stop by the hospital.')
+    if (this.stage === 2 && f.x < -27 && f.d > 109) this.next(-39.5, 152, 'Emergency entrance', 'Watch for the stray animal. Stop by the hospital.', ['Hospital approach', -39.5, 109])
     // Recognize the actual entrance even if the driver found another way around the flood.
     const hospital = f.marks.find(mark => mark.kind === 'hospital')!
     const remaining = distance(f, hospital)
-    if (remaining < 14) {
+    if (remaining < 14 && this.stage !== 3) {
       f.target = target(hospital.x, hospital.d, 'Emergency entrance')
       this.stage = 3
+      f.objective = 'Hospital ahead. Pull into the marked emergency bay.'
+      this.saveCheckpoint(['Emergency entrance', -39.5, 141])
     }
     if (this.stage === 3) {
       f.objective = remaining < 6 ? 'Hospital reached. Stop here to drop off Niko.'
@@ -410,7 +475,7 @@ class StreetDrive implements DriveEngine {
     if (!f.awaitingPapers || f.status !== 'driving' || f.chaseUntil) return
     f.awaitingPapers = false
     this.award('papers', 100, 'Papers accepted.')
-    this.next(checkpointBay.x, checkpointBay.d, 'Hold at kerb', 'Stay pulled over. Let the ambulance pass.')
+    this.next(checkpointBay.x, checkpointBay.d, 'Hold at kerb', 'Stay pulled over. Let the ambulance pass.', ['Papers accepted', checkpointBay.x, checkpointBay.d])
   }
 
   private checkpoint(input: DriveInput, dt: number) {
@@ -440,13 +505,13 @@ class StreetDrive implements DriveEngine {
       }
       if (f.status === 'driving' && f.time - this.stageTime > 5.5 && atKerb) {
         this.award('yield', 100, 'Ambulance clear. Officer says proceed.')
-        this.next(-3.5, 116, 'Officer’s diversion', 'Keep left of the truck. Yield at the crossing.')
+        this.next(-3.5, 116, 'Officer’s diversion', 'Keep left of the truck. Yield at the crossing.', ['Ambulance cleared', checkpointBay.x, checkpointBay.d])
       }
     } else if (this.stage === 2) {
       if (f.d > 113.8 && !this.crossingClear()) this.offence('crossing', 'Crossing occupied. Follow the officer’s directions.', 500, true)
       else if (f.d > 125) {
         this.award('pedestrians', 100)
-        this.next(-5, 153, 'Party parking', 'Park safely at the venue.')
+        this.next(-5, 153, 'Party parking', 'Park safely at the venue.', ['Officer’s diversion cleared', -3.5, 128])
       }
     } else if (this.parked()) this.finish(true, 'Checkpoint cleared. City driving licence earned.')
   }

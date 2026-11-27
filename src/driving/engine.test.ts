@@ -135,6 +135,63 @@ describe('Indian driving routes', () => {
     walk(engine, 4, ignoreSigns)
     expect(engine.frame.status).toBe('failed')
     expect(engine.frame.fines).toBeGreaterThan(0)
+    expect(engine.retryCheckpoint()).toBe(true)
+    expect(engine.frame).toMatchObject({ target: { label: 'Stop line' }, status: 'driving', chaseUntil: 0, fines: 0, speed: 0 })
+    expect(engine.frame.d).toBeGreaterThan(0)
+    expect(engine.frame.d).toBeLessThan(29)
+  })
+
+  it('can retry from the parked car after a collision before the first section', () => {
+    const engine = chapterEngine(1)
+    const f = engine.frame
+    const departure = { x: f.x, d: f.d, heading: f.heading, target: f.target }
+    f.heading = Math.PI / 2 // Turn across the departure junction and drive into the far kerb.
+    walk(engine, 20, () => ({ ...idle, throttle: 1 }))
+    expect(f.status).toBe('failed')
+    expect(engine.retryCheckpoint()).toBe(true)
+    expect(f).toMatchObject({ ...departure, status: 'driving', speed: 0, damage: 0, health: 100 })
+  })
+
+  it.each([
+    [1, 'Traffic signal'],
+    [2, 'Auto stand'],
+    [3, 'Turn left'],
+    [4, 'Hold at kerb'],
+  ] as const)('retries the current section of mission %i and can finish it', (mission, section) => {
+    const engine = chapterEngine(mission)
+    const departure = engine.checkpointLabel
+    const f = engine.frame
+    // Approach on the authored route. At the first traffic signal, wait for its cycle to start.
+    for (let i = 0; i < 60 * 30; i++) {
+      if (f.target.label === section && (mission !== 1 || f.objective.includes('Wait for green'))) break
+      engine.step(dt, carefulDriver(f))
+    }
+    expect(f.target.label).toBe(section)
+    const checkpoint = engine.checkpointLabel
+    expect(checkpoint).toBeTruthy()
+    expect(checkpoint).not.toBe(departure)
+    const earned = { xp: f.xp, rules: f.rules }
+    const health = { health: f.health, friendHealth: f.friendHealth, damage: f.damage }
+    expect(engine.retryCheckpoint()).toBe(false)
+
+    const restarts = []
+    for (let attempt = 0; attempt < 2; attempt++) {
+      // Rush the red light, tailgate the auto, enter floodwater, or block the ambulance.
+      walk(engine, 20, () => ({ ...idle, throttle: 1, lights: true }))
+      expect(f.status).toBe('failed')
+      expect(engine.retryCheckpoint()).toBe(true)
+      expect(f).toMatchObject({
+        ...earned, ...health, target: { label: section }, status: 'driving', speed: 0,
+        fines: 0, collisions: 0, violations: 0, chaseUntil: 0, awaitingPapers: false,
+      })
+      expect(f.d).toBeGreaterThan(10)
+      expect(engine.checkpointLabel).toBe(checkpoint)
+      restarts.push([f.x, f.d, f.heading, f.time])
+    }
+    expect(restarts[1]).toEqual(restarts[0])
+    walk(engine, 130, carefulDriver)
+    expect(f).toMatchObject({ status: 'passed', fines: 0, collisions: 0 })
+    expect(engine.retryCheckpoint()).toBe(false)
   })
 
   it('stalls a vehicle taking the flooded shortcut', () => {
