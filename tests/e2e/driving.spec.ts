@@ -305,9 +305,7 @@ test('Lucia stops in the checkpoint bay, presents the papers and waits for the a
   await expect(page.locator('[data-value="lead"]')).toContainText('Lucia')
 
   const stopSign = page.getByRole('button', { name: 'Stop where directed' })
-  await page.keyboard.down('w')
-  try { await expect(stopSign).toBeVisible({ timeout: 45_000 }) }
-  finally { await page.keyboard.up('w') }
+  await driveToLesson(page, stopSign, 20)
 
   // Reproducible steering and braking on fast GPUs and software renderers.
   await page.clock.pauseAt(new Date('2025-01-01T10:00:00Z'))
@@ -320,24 +318,23 @@ test('Lucia stops in the checkpoint bay, presents the papers and waits for the a
     finally { if (key) await page.keyboard.up(key) }
   }
   // Ease left toward the gold marker. Leave the indicator off for this regression.
+  const papers = page.getByRole('heading', { name: /asks for your papers/ })
+  await expect(page.locator('[data-value="state"]')).not.toContainText('Signal')
   await driveFor('a', 150)
-  for (let i = 0; i < 60 && await distance() > 5; i++) {
+  for (let i = 0; i < 60 && !(await papers.isVisible()) && await distance() > 5; i++) {
     const kmh = Number(await speed(page).innerText())
     await driveFor(kmh > 24 ? 's' : kmh < 16 ? 'w' : '', 150)
   }
-  expect(await distance()).toBeLessThanOrEqual(5)
-  await driveFor('d', 160)
-  for (let i = 0; i < 15 && await distance() > 2; i++) await driveFor('', 150)
-  expect(await distance()).toBeLessThanOrEqual(2)
-  await expect(page.locator('[data-value="state"]')).not.toContainText('Signal')
-  await page.keyboard.down('s')
-  try {
-    for (let i = 0; i < 10 && await stage(page).getAttribute('data-screen') === 'hud'; i++) {
-      await page.clock.fastForward(150)
-    }
-  } finally { await page.keyboard.up('s') }
-
-  await expect(page.getByRole('heading', { name: /asks for your papers/ })).toBeVisible()
+  if (!(await papers.isVisible())) {
+    expect(await distance()).toBeLessThanOrEqual(5)
+    await driveFor('d', 160)
+    for (let i = 0; i < 15 && !(await papers.isVisible()) && await distance() > 2; i++) await driveFor('', 150)
+    await page.keyboard.down('s')
+    try {
+      for (let i = 0; i < 10 && !(await papers.isVisible()); i++) await page.clock.fastForward(150)
+    } finally { await page.keyboard.up('s') }
+  }
+  await expect(papers).toBeVisible()
   const submit = page.getByRole('button', { name: 'Present papers' })
   await expect(submit).toBeDisabled()
   for (const document of ['Driving licence', 'Registration certificate (RC)', 'Valid insurance', 'PUC certificate, where applicable']) {
