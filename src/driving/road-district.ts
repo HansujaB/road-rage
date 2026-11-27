@@ -7,6 +7,7 @@ import { dressSouthShops } from '../world/south'
 import { dressFerry } from '../world/ferry'
 import { bakePaint, block, lettering, oval, rod, tube } from './road-art'
 import { actorModel } from './road-models'
+import { makeAsphalt } from './asphalt'
 
 const stone='#b69d94',trim='#f3e4c6',dark='#34424c',glass='#54757e'
 function shop(g:T.Group,x:number,d:number,side:number,index:number){
@@ -124,9 +125,7 @@ export function makeDistrict(scene:T.Scene){
   const ferry=oldWaterfront(scene)
   const street=new T.Group();scene.add(street)
   block(street,'#776f72',3,-.49,-114,108,.72,280)
-  for(const x of [-36,0,36])
-    block(street,'#35424b',x,-.17,-117,18,.32,278)
-  for(let d=0;d<=240;d+=60)block(street,'#35424b',0,-.155,-d,89,.30,18)
+  street.add(makeAsphalt())
   // Individual curb stones leave the full width of each joining road clear.
   for(let sector=0;sector<4;sector++){
     const center=sector*60+30
@@ -138,6 +137,13 @@ export function makeDistrict(scene:T.Scene){
     }
     for(const road of [-36,0,36])for(let d=center-16;d<=center+16;d+=8){
       block(street,'#dbca9d',road,.012,-d,.12,.018,3.7)
+    }
+    // Reflective markers and broken parking-lane lines give the eye a nearby scale reference.
+    for(const road of [-36,0,36])for(const side of [-1,1]){
+      for(let d=center-18;d<=center+18;d+=4.5){
+        block(street,'#bcb9ab',road+side*5.85,.007,-d,.105,.012,1.42)
+        block(street,'#dbd0a9',road+side*5.85,.024,-d-.90,.14,.042,.15)
+      }
     }
     for(const divider of [-18,18])for(const side of [-1,1])
       block(street,stone,divider,.05,-center+side*19.92,15.5,.22,2.15)
@@ -153,6 +159,10 @@ export function makeDistrict(scene:T.Scene){
     teaCart(street,11,center+6)
     plant(street,10.8,center-12)
     plant(street,-25.65,center-7)
+  }
+  for(let d=0;d<=240;d+=60)for(const median of [-18,18]){
+    for(let x=median-6.75;x<=median+6.75;x+=4.5)for(const side of [-1,1])
+      block(street,'#bcb9ab',x,.007,-d+side*5.85,1.42,.012,.105)
   }
   const hotels=addAvenue(scene)
   const hotelBlock=new T.Group();hotelBlock.add(hotels);hotels.position.set(16,0,32)
