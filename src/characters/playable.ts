@@ -1,4 +1,4 @@
-import { Bone, Group, Mesh, SkinnedMesh, Texture, type Object3D } from 'three'
+import { Bone, Group, Mesh, SkinnedMesh, Texture, Vector3, type Object3D } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { makeFigure } from './figurines'
 
@@ -14,6 +14,48 @@ function bone(model: Group, name: string): Bone {
   const node = model.getObjectByName(name)
   if (!(node instanceof Bone)) throw new Error(`Missing character joint: ${name}`)
   return node
+}
+
+/** The walk rotates hips and knees around X. Only the lower Y/Z outline of each shoe can touch the floor. */
+function measureSoles(model: Group, joints: Joints) {
+  const mesh = model.getObjectByProperty('isSkinnedMesh', true)
+  if (!(mesh instanceof SkinnedMesh) || !joints.shins) return () => 0
+  const { position, skinIndex, skinWeight } = mesh.geometry.attributes
+  const point = new Vector3()
+  const feet = joints.shins.map((shin, side) => {
+    const hip = joints.legs[side]
+    const hipHeight = hip.getWorldPosition(point).y
+    const joint = mesh.skeleton.bones.findIndex(b => b === shin)
+    const points: { y: number; z: number }[] = []
+    for (let i = 0; i < position.count; i++) {
+      if (skinIndex.getX(i) !== joint || skinWeight.getX(i) < .999) continue
+      point.fromBufferAttribute(position, i).applyMatrix4(mesh.bindMatrix).applyMatrix4(mesh.skeleton.boneInverses[joint])
+      if (point.y < 0) points.push({ y: point.y, z: point.z })
+    }
+    points.sort((a, b) => a.z - b.z || a.y - b.y)
+    const sole: typeof points = []
+    for (const p of points) {
+      if (sole.length && sole[sole.length - 1].z === p.z) continue
+      while (sole.length >= 2) {
+        const a = sole[sole.length - 2], b = sole[sole.length - 1]
+        if ((b.z - a.z) * (p.y - a.y) > (b.y - a.y) * (p.z - a.z)) break
+        sole.pop()
+      }
+      sole.push(p)
+    }
+    return { hip, hipHeight, shin, sole }
+  })
+  return () => {
+    let lowest = Infinity
+    for (const { hip, hipHeight, shin, sole } of feet) {
+      const thigh = hip.rotation.x
+      const kneeHeight = hipHeight + Math.cos(thigh) * shin.position.y - Math.sin(thigh) * shin.position.z
+      const angle = thigh + shin.rotation.x
+      const cos = Math.cos(angle), sin = Math.sin(angle)
+      for (const p of sole) lowest = Math.min(lowest, kneeHeight + cos * p.y - sin * p.z)
+    }
+    return Number.isFinite(lowest) ? lowest : 0
+  }
 }
 
 function releaseModel(model: Group) {
@@ -48,6 +90,7 @@ export function playableFigure(name: 'jason' | 'lucia') {
   fallback.arms[1].add(rightHand)
   let joints: Joints = { torso: fallback.body, legs: [fallback.left, fallback.right], arms: fallback.arms }
   let model: Group | undefined
+  let lowestSole = () => 0
   let disposed = false
   new GLTFLoader().loadAsync(`/art/${name}.glb`).then(asset => {
     const scene = asset.scene
@@ -61,6 +104,7 @@ export function playableFigure(name: 'jason' | 'lucia') {
         forearms: [bone(scene, 'forearmL'), bone(scene, 'forearmR')]
       }
       const leftPalm = bone(scene, 'handL'), rightPalm = bone(scene, 'handR')
+      lowestSole = measureSoles(scene, skin)
       leftPalm.add(leftHand)
       rightPalm.add(rightHand)
       leftHand.position.set(0, 0, 0)
@@ -92,6 +136,7 @@ export function playableFigure(name: 'jason' | 'lucia') {
     }
     joints.arms[0].rotation.x -= reachLeft
     joints.arms[1].rotation.x -= reachRight
+    if (model) model.position.y = seated === 0 ? -lowestSole() : 0
   }
 
   function carryParcel() {

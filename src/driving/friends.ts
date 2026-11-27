@@ -85,8 +85,8 @@ export function createFriends(scene:Scene,room:Scene,player:Group) {
       return
     }
     if(s?.inside){
-      place(lead,room,s.x,.042+Math.abs(swing)*.045,s.z,s.yaw)
-      place(partner,room,homePartner.x,.045,homePartner.z,1.18,homePartner.scale)
+      place(lead,room,s.x,.012,s.z,s.yaw)
+      place(partner,room,homePartner.x,.012,homePartner.z,1.18,homePartner.scale)
       if(friend.g.visible){
         // The far pillow is at (-.61, -.90) in the bed's own x/z frame.
         place(friend,restingPlace,-.61,.92,.46,0)
@@ -106,7 +106,7 @@ export function createFriends(scene:Scene,room:Scene,player:Group) {
     const x=MathUtils.lerp(MathUtils.lerp(s.x,1.17,approach),.37,sitting)
     const z=MathUtils.lerp(MathUtils.lerp(s.z,.11,approach),-.18,sitting)
     const yaw=s.seat>0 ? -Math.PI/2 - sitting*Math.PI/2 : s.yaw
-    place(lead,player,x,.035 + Math.sin(s.seat*Math.PI)*.15 + sitting*.037 + Math.abs(swing)*.045,z,yaw,1-.19*sitting)
+    place(lead,player,x,.012 + Math.sin(s.seat*Math.PI)*.15 + sitting*.060,z,yaw,1-.19*sitting)
   }
   return { placeFriends, dispose(){lucia.dispose();jason.dispose()} }
 }
