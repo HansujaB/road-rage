@@ -3,6 +3,8 @@ import { maxDriveFrameSeconds } from './handling'
 import { createDrive } from './engine'
 import { beginChapter, interactOnFoot, stepOnFoot, takeControl, usePrompt, type StagingFrame } from './campaign'
 import { chapterEngine, districtFrame, roadsideEncounter, type Encounter } from './chapter-road'
+import { routes } from './curriculum'
+import { missionExperiment } from './experiment/client'
 import { canDrive, freshProgress, progressKey, readProgress, settleDrive } from './progress'
 import { roadSound } from './sound'
 import type { DriveEngine, Mission, Progress } from './types'
@@ -24,6 +26,7 @@ function launch() {
   let stage: StagingFrame | undefined
   let encounter: Encounter | undefined
   const seen = new Set<number>()
+  let upfrontQuiz = false
   let paused = false
   let needsReport = false
   let lastTime = performance.now()
@@ -116,11 +119,12 @@ function launch() {
     sound.quiet()
     if (!pauseSheet.open) pauseSheet.showModal()
   }
-  function intro(mission: Mission) {
-    if (!canDrive(mission, progress)) { leave(); return false }
+  async function intro(mission: Mission) {
+    if (!canDrive(mission, progress)) { leave(); return true }
     controls.reset()
-    stage = beginChapter(mission)
-    driving = chapterEngine(mission)
+    const chapter = beginChapter(mission)
+    stage = chapter
+    driving = chapterEngine(mission, event => missionExperiment.record(event))
     encounter = undefined
     seen.clear()
     paused = false
@@ -128,6 +132,17 @@ function launch() {
     lastTime = performance.now()
     sound.quiet()
     const saved = progress.drives?.find(s => s.checkpoint.frame.mission === mission)
+    upfrontQuiz = false
+    if (mission === 1) {
+      const timing = await missionExperiment.begin(!saved && !progress.completed.includes(1))
+      if (listeners.signal.aborted || stage !== chapter) return true
+      upfrontQuiz = timing === 'before_mission'
+      const answered = missionExperiment.quizProgress()
+      if (!saved && upfrontQuiz && answered > 0 && answered < routes[1].lessons.length) {
+        presentQuiz(answered)
+        return true
+      }
+    }
     if (!saved || !driving.restoreCheckpoint(saved.checkpoint)) return false
     for (const index of saved.seen) seen.add(index)
     Object.assign(stage, { phase: 'driving', inside: false, seat: 1 })
@@ -140,6 +155,22 @@ function launch() {
   }
   function start(mission: Mission) {
     if (!stage || stage.mission !== mission || !driving) return
+    if (mission === 1 && upfrontQuiz) {
+      presentQuiz(missionExperiment.quizProgress())
+      return
+    }
+    startWalking()
+  }
+  function presentQuiz(index: number) {
+    for (let i = 0; i < index; i++) seen.add(i)
+    if (index >= routes[1].lessons.length) { startWalking(); return }
+    ui.encounter(1, index, () => {
+      missionExperiment.answerQuiz(index + 1)
+      presentQuiz(index + 1)
+    }, true)
+  }
+  function startWalking() {
+    if (!stage) return
     takeControl(stage)
     sound.start()
     ui.foot(stage, usePrompt(stage))
@@ -233,6 +264,7 @@ function launch() {
         if (driving.frame.status !== 'driving') {
           sound.quiet()
           controls.release()
+          if (stage.mission === 1 && driving.frame.status === 'passed') missionExperiment.finish()
           const checkpoint = driving.frame.status === 'failed' ? driving.checkpointLabel : undefined
           // A retry rewinds the failed section. Bank the drive once, on completion or exit.
           const payout = checkpoint ? 0 : settle()

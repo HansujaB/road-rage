@@ -1,4 +1,5 @@
 export type Mission = 1 | 2 | 3 | 4 | 5
+export type MissionStopEvent = `${'first' | 'second'}_${'reached' | 'stopped' | 'missed'}`
 export type ControlKey = 'gas' | 'brake' | 'left' | 'right' | 'indicator' | 'lights' | 'horn' | 'interact'
 export type Rank = 'S' | 'A' | 'B' | 'C' | 'D' | 'F'
 

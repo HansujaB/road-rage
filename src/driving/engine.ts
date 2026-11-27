@@ -1,4 +1,4 @@
-import type { DriveEngine, DriveFrame, DriveInput, Mission, MissionCheckpoint } from './types'
+import type { DriveEngine, DriveFrame, DriveInput, Mission, MissionCheckpoint, MissionStopEvent } from './types'
 import { activeSpeedLimit, actor, checkpointBay, cityTraffic, eventNames, events, inCheckpointBay, licenceRoad, onRoad, routeMarks, starts, streetEventObjects, target } from './routes'
 import type { Actor, StreetEvent } from './routes'
 import { fastbackHalfLength, fastbackHalfWidth, maxDriveFrameSeconds, parkingLock, speedometerKmh, storyClockRate } from './handling'
@@ -42,6 +42,7 @@ class StreetDrive implements DriveEngine {
   private stageTime = 0
   private feedbackUntil = 0
   private stoppedFor = 0
+  private readonly observedStops: Partial<Record<'first' | 'second', 'reached' | 'stopped' | 'missed'>> = {}
   private chaseOrigin = ''
   private momentum = 0
   private reversing = false
@@ -59,7 +60,7 @@ class StreetDrive implements DriveEngine {
   private savedCheckpoint?: MissionCheckpoint
   private approaching?: RestartPoint
 
-  constructor(mission: Mission, private readonly roadAllows = onRoad) {
+  constructor(mission: Mission, private readonly roadAllows = onRoad, private readonly onStop?: (event: MissionStopEvent) => void) {
     this.frame = {
       mission, x: -3.5, d: 0, heading: 0, speed: 0, time: 0, signal: 'red',
       lights: false, indicator: false, rain: mission === 3, alert: 0, chaseUntil: 0, awaitingPapers: false, target: starts[mission],
@@ -379,18 +380,34 @@ class StreetDrive implements DriveEngine {
 
   private parked() { return distance(this.frame, this.frame.target) < 6 && this.frame.speed < 0.55 }
 
+  private checkStopLine(which: 'first' | 'second', line: number, dt: number) {
+    const f = this.frame
+    if (!this.observedStops[which] && f.d >= line - 18 && f.d <= line && Math.abs(f.x) <= 8) {
+      this.observedStops[which] = 'reached'
+      this.onStop?.(`${which}_reached`)
+    }
+    const behindLine = f.d >= line - 9 && f.d <= line - 1 && Math.abs(f.x + 3.5) < 4.1
+    this.stoppedFor = behindLine && f.speed < .3 ? this.stoppedFor + dt : 0
+    const decision = this.stoppedFor > .3 ? 'stopped' : f.d > line - .7 ? 'missed' : undefined
+    if (decision && this.observedStops[which] === 'reached') {
+      this.observedStops[which] = decision
+      this.onStop?.(`${which}_${decision}`)
+    }
+    return decision
+  }
+
   private licence(dt: number) {
     const f = this.frame
     if (Math.abs(f.d - licenceRoad.noEntry) < 7 && f.x > 9) { this.offence('noentry', 'No entry from this end. Patrol recorded the turn.', 500, true); return }
     switch (this.stage) {
-      case 0:
-        if (f.d >= licenceRoad.stop - 9 && f.d <= licenceRoad.stop - 1 && Math.abs(f.x + 3.5) < 4.1 && f.speed < 0.3) this.stoppedFor += dt
-        else this.stoppedFor = 0
-        if (this.stoppedFor > 0.3) {
+      case 0: {
+        const decision = this.checkStopLine('first', licenceRoad.stop, dt)
+        if (decision === 'stopped') {
           this.award('stop', 50)
           this.next(-3.5, licenceRoad.signal, 'Traffic signal', 'Stop behind the signal line. Go when green and clear.', ['STOP sign cleared', -3.5, licenceRoad.stop - 4])
-        } else if (f.d > licenceRoad.stop - .7) this.offence('stop', 'Missed STOP. Stop with the bonnet behind the line.', 500, true)
+        } else if (decision === 'missed') this.offence('stop', 'Missed STOP. Stop with the bonnet behind the line.', 500, true)
         break
+      }
       case 1:
         if (f.d > licenceRoad.signal - 1.55) { this.offence('red', 'Red light. Stop before the white line.', 500, true); break }
         if (f.d > licenceRoad.signal - 22) {
@@ -408,6 +425,8 @@ class StreetDrive implements DriveEngine {
         }
         break
       case 3: {
+        // This sign measures an independent stop and has no gameplay prompt or penalty.
+        this.checkStopLine('second', licenceRoad.recallStop, dt)
         const savedD = this.savedCheckpoint?.frame.d ?? 0
         if (f.d >= licenceRoad.limit + 4 && savedD < licenceRoad.limit + 4)
           this.saveCheckpoint(['Speed limit sign cleared', -3.5, licenceRoad.limit + 4])
@@ -589,4 +608,6 @@ class StreetDrive implements DriveEngine {
   }
 }
 
-export function createDrive(mission: Mission, roadAllows = onRoad): DriveEngine { return new StreetDrive(mission, roadAllows) }
+export function createDrive(mission: Mission, roadAllows = onRoad, onStop?: (event: MissionStopEvent) => void): DriveEngine {
+  return new StreetDrive(mission, roadAllows, onStop)
+}

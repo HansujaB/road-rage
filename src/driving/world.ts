@@ -213,7 +213,9 @@ export function createRoadWorld(canvas:HTMLCanvasElement){
     }
     car.setDoor(stage?.door??0)
     friends.placeFriends(f,preview,stage)
-    const targetFov=55+roadPace*(portrait?12:17)
+    // Keep both kerbs in view during the licence drive on tall phones.
+    const kerbMargin=shot==='drive'&&f.mission===1?T.MathUtils.clamp((.70-camera.aspect)*55,0,18):0
+    const targetFov=55+kerbMargin+roadPace*(portrait?12:17)
     const fov=T.MathUtils.lerp(camera.fov,targetFov,snap?1:1-Math.exp(-dt*5))
     if(Math.abs(camera.fov-fov)>.001){camera.fov=fov;camera.updateProjectionMatrix()}
     camera.position.lerp(cameraGoal,snap?1:1-Math.exp(-dt*10))
