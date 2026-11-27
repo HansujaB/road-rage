@@ -21,7 +21,6 @@ function launch() {
   let driving: DriveEngine | undefined
   let stage: StagingFrame | undefined
   let encounter: Encounter | undefined
-  let presentPapers = false
   const seen = new Set<number>()
   let paused = false
   let needsReport = false
@@ -76,7 +75,6 @@ function launch() {
     driving = chapterEngine(mission)
     encounter = undefined
     seen.clear()
-    presentPapers = false
     paused = false
     needsReport = false
     lastTime = performance.now()
@@ -102,7 +100,7 @@ function launch() {
   function resumeEncounter() {
     if (!encounter || !driving || !stage) return
     seen.add(encounter.index)
-    presentPapers = stage.mission === 4 && encounter.index === 3
+    if (stage.mission === 4 && encounter.index === 3) driving.presentCheckpointPapers()
     encounter = undefined
     controls.release()
     lastTime = performance.now()
@@ -145,10 +143,6 @@ function launch() {
       } else if (driving && stage && needsReport && !paused && !encounter) {
         const input = controls.read()
         if (stage.mission === 4 && !seen.has(3)) input.interact = false
-        if (presentPapers) {
-          input.interact = true
-          presentPapers = false
-        }
         driving.step(elapsed, input)
         sound.update(driving.frame, input)
         if (driving.frame.status !== 'driving') {

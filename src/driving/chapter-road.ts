@@ -37,7 +37,12 @@ export interface Encounter {
 
 /** Resolve a question against its current 3D object before pausing the approach. */
 export function roadsideEncounter(f: DriveFrame, seen: ReadonlySet<number>): Encounter | undefined {
-  if (f.status !== 'driving' || f.time < .4 || f.alert || f.mission === 5) return
+  if (f.status !== 'driving' || f.chaseUntil || f.mission === 5) return
+  if (f.awaitingPapers && !seen.has(3)) {
+    const officer = f.actors.find(a => a.id === 'checkpoint-officer')
+    if (officer) return { index: 3, focus: { ...districtPoint(4, officer), height: 1.25 } }
+  }
+  if (f.time < .4) return
   function sight(index: number, p: RoadPoint | undefined, range: number, height: number, post = 0): Encounter | undefined {
     if (!p || seen.has(index)) return
     const dx = p.x + post - f.x, dd = p.d - f.d
@@ -60,9 +65,6 @@ export function roadsideEncounter(f: DriveFrame, seen: ReadonlySet<number>): Enc
         ?? sight(0, mark('flood'), 45, .15)
     case 4: {
       const officer = actor('checkpoint-officer')
-      if (officer && f.indicator && f.d >= 39 && f.d <= 49 && f.x < -4.7 && f.speed < .45 && !seen.has(3)) {
-        return { index: 3, focus: { ...districtPoint(4, officer), height: 1.25 } }
-      }
       const proceed = actor('checkpoint-proceed')
       if (proceed && !seen.has(1) && Math.hypot(proceed.d - f.d, proceed.x - f.x) < 13) {
         return { index: 1, focus: { ...districtPoint(4, proceed), height: 1.4 } }

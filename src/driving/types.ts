@@ -41,6 +41,8 @@ export interface DriveFrame extends RoadPoint {
   indicator: boolean
   rain: boolean
   alert: number
+  chaseUntil: number
+  awaitingPapers: boolean
   target: RoadPoint & { label: string }
   actors: Actor[]
   marks: Mark[]
@@ -66,6 +68,7 @@ export interface DriveFrame extends RoadPoint {
 export interface DriveEngine {
   frame: DriveFrame
   step(dt: number, input: DriveInput): void
+  presentCheckpointPapers(): void
 }
 
 export interface Progress {

@@ -8,11 +8,20 @@ export const target = (x: number, d: number, label: string): Target => ({ x, d, 
 const mark = (kind: Mark['kind'], x: number, d: number, label?: string): Mark => ({ kind, x, d, label })
 export const actor = (id: string, kind: Actor['kind'], x: number, d: number, heading = 0): Actor => ({ id, kind, x, d, heading })
 
+export const parkingBay = { halfWidth: 1.35, halfLength: 2.56 }
+export const checkpointBay = target(-6.5, 46, 'Police checkpoint')
+
+// Allow a bumper or a wheel across the paint while keeping the through lane clear.
+export function inCheckpointBay(car: { x: number; d: number }) {
+  return Math.abs(car.x - checkpointBay.x) <= parkingBay.halfWidth + .70 &&
+    Math.abs(car.d - checkpointBay.d) <= parkingBay.halfLength + 1.65
+}
+
 export const starts = {
   1: target(-3.5, 30, 'Stop line'),
   2: target(-3.5, 35, 'Market traffic'),
   3: target(-3.5, 54, 'Monsoon diversion'),
-  4: target(-6.5, 46, 'Police checkpoint'),
+  4: checkpointBay,
   5: target(-3.5, 50, 'Waterfront'),
 }
 
@@ -34,7 +43,7 @@ export function routeMarks(mission: Mission): Mark[] {
       ]
     case 4:
       return [
-        mark('hospital', 3.5, 0, 'EMERGENCY'), mark('checkpoint', -6.5, 46), mark('crossing', -3.5, 116),
+        mark('hospital', 3.5, 0, 'EMERGENCY'), mark('checkpoint', checkpointBay.x, checkpointBay.d), mark('crossing', -3.5, 116),
         mark('parking', -6, 153, 'PARKING'),
       ]
     case 5:

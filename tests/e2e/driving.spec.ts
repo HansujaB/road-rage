@@ -171,14 +171,68 @@ test('Jason brings Niko to the car for the hospital run', async ({ page }) => {
   await expect(page.locator('[data-value="state"]')).toContainText('Lights on')
 })
 
-test('Lucia takes the borrowed car from the hospital for the fourth mission', async ({ page }) => {
+test('Lucia stops in the checkpoint bay, presents the papers and waits for the ambulance', async ({ page }) => {
   await savedCareer(page, [1, 2, 3])
+  await page.setViewportSize({ width: 800, height: 500 })
+  await page.clock.install({ time: new Date('2025-01-01T09:00:00Z') })
   await startIntro(page)
   await expect(page.locator('[data-cast]')).toHaveText('Lucia Caminos')
   await skipIntro(page)
   await expect(page.locator('[data-place]')).toHaveText('Waterfront Hospital')
   await leaveHomeAndBoard(page, { home: false })
   await expect(page.locator('[data-value="lead"]')).toContainText('Lucia')
+
+  const stopSign = page.getByRole('button', { name: 'Stop where directed' })
+  await page.keyboard.down('w')
+  try { await expect(stopSign).toBeVisible({ timeout: 45_000 }) }
+  finally { await page.keyboard.up('w') }
+
+  // Reproducible steering and braking on fast GPUs and software renderers.
+  await page.clock.pauseAt(new Date('2025-01-01T10:00:00Z'))
+  await stopSign.click()
+  const target = page.locator('[data-value="target"]')
+  const distance = async () => Number((await target.innerText()).match(/(\d+) m$/)?.[1])
+  async function driveFor(key: string, ms: number) {
+    if (key) await page.keyboard.down(key)
+    try { await page.clock.fastForward(ms) }
+    finally { if (key) await page.keyboard.up(key) }
+  }
+  // Ease left toward the gold marker. Leave the indicator off for this regression.
+  await driveFor('a', 150)
+  for (let i = 0; i < 60 && await distance() > 5; i++) {
+    const kmh = Number(await speed(page).innerText())
+    await driveFor(kmh > 24 ? 's' : kmh < 16 ? 'w' : '', 150)
+  }
+  expect(await distance()).toBeLessThanOrEqual(5)
+  await driveFor('d', 160)
+  for (let i = 0; i < 15 && await distance() > 2; i++) await driveFor('', 150)
+  expect(await distance()).toBeLessThanOrEqual(2)
+  await expect(page.locator('[data-value="state"]')).not.toContainText('Signal')
+  await page.keyboard.down('s')
+  try {
+    for (let i = 0; i < 10 && await stage(page).getAttribute('data-screen') === 'hud'; i++) {
+      await page.clock.fastForward(150)
+    }
+  } finally { await page.keyboard.up('s') }
+
+  await expect(page.getByRole('heading', { name: /asks for your papers/ })).toBeVisible()
+  const submit = page.getByRole('button', { name: 'Present papers' })
+  await expect(submit).toBeDisabled()
+  for (const document of ['Driving licence', 'Registration certificate (RC)', 'Valid insurance', 'PUC certificate, where applicable']) {
+    await page.getByRole('checkbox', { name: document }).check()
+  }
+  await submit.click()
+  await expect(stage(page)).toContainText('Let the ambulance pass')
+  await page.clock.resume()
+  await page.getByRole('button', { name: 'Proceed when clear' }).click()
+  await expect(target).toContainText('Officer’s diversion')
+  await page.keyboard.down('w')
+  try {
+    // The diversion starts 70 m beyond the bay. This takes us past the miss trigger.
+    await expect.poll(distance).toBeLessThan(57)
+  } finally { await page.keyboard.up('w') }
+  await expect(stage(page)).toHaveAttribute('data-screen', 'hud')
+  await expect(page.locator('[data-value="objective"]')).toContainText('Yield at the crossing')
 })
 
 test('post-campaign drivers can switch seats while parked', async ({ page }) => {

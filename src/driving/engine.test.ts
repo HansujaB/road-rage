@@ -117,6 +117,51 @@ describe('Indian driving routes', () => {
     expect(engine.frame.feedback).toContain('Niko is with the emergency team')
   })
 
+  it.each([[-6.5, 46], [-4.5, 49.5], [-7.9, 42]])('opens the papers when parked at (%s, %s) with the indicator off', (x, d) => {
+    const engine = chapterEngine(4)
+    const f = engine.frame
+    Object.assign(f, { x, d, alert: 1 }) // A previous fine still shows on the HUD.
+    const seen = new Set([0])
+    engine.step(dt, idle)
+    expect(roadsideEncounter(f, seen)?.index).toBe(3)
+    expect(f.objective).toContain('Checkpoint reached')
+    expect(f.indicator).toBe(false)
+
+    seen.add(3)
+    engine.presentCheckpointPapers()
+    const points = f.xp
+    engine.presentCheckpointPapers()
+    expect(f.xp).toBe(points)
+    expect(f.feedback).toBe('Papers accepted.')
+    expect(f.target.label).toBe('Hold at kerb')
+    walk(engine, 5, () => idle)
+    expect(f.target.label).toBe('Hold at kerb')
+    walk(engine, 1, () => idle)
+    expect(roadsideEncounter(f, seen)?.index).toBe(1)
+    walk(engine, 4, () => ({ ...idle, throttle: .6 }))
+    expect(f.d).toBeGreaterThan(53)
+    expect(f.status).toBe('driving')
+    expect(f.target.label).toBe('Officer’s diversion')
+    expect(f.fines).toBe(0)
+  })
+
+  it('keeps a stop in the travel lane distinct from parking, and a rolling drive-through still misses the checkpoint', () => {
+    const engine = chapterEngine(4)
+    const f = engine.frame
+    Object.assign(f, { x: -3.5, d: 45 })
+    engine.step(dt, idle)
+    expect(f.objective).toContain('Pull into the gold bay')
+    expect(f.awaitingPapers).toBe(false)
+    // Approach in the correct lane, then drive through the paint without stopping.
+    Object.assign(f, { x: -6.5, d: 35 })
+    const gas = { ...idle, throttle: 1, indicator: true }
+    walk(engine, 8, () => gas)
+    expect(f.awaitingPapers).toBe(false)
+    expect(f.status).toBe('failed')
+    expect(f.feedback).toContain('Checkpoint missed')
+    expect(roadsideEncounter(f, new Set())).toBeUndefined()
+  })
+
   it('holds a stop while braking and reverses after a second press', () => {
     const engine = createDrive(5)
     walk(engine, 1, () => ({ ...idle, throttle: 1 }))

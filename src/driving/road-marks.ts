@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { Mark } from './types'
 import { bakePaint, block, card, lettering, oval, tube } from './road-art'
+import { parkingBay } from './routes'
 
 const cream='#f8e9c9',dark='#3f5258',red='#c84139'
 function symbol(parent:T.Group,kind:string,x:number,label:string){
@@ -86,8 +87,9 @@ export function makeMark(mark: Mark){
     lettering(g,caption,'',postX,2.97,0,2.87,.82,0,bg)
     if(['workshop','delivery','hospital','parking','checkpoint'].includes(kind)){
       const color=kind==='checkpoint'?'#e5bf76':'#8ec1b2'
-      for(const x of [-1.35,1.35])block(g,color,x,.026,0,.09,.019,5.2)
-      for(const z of [-2.56,2.56])block(g,color,0,.026,z,2.78,.02,.1)
+      const {halfWidth,halfLength}=parkingBay
+      for(const x of [-halfWidth,halfWidth])block(g,color,x,.026,0,.09,.019,2*halfLength+.08)
+      for(const z of [-halfLength,halfLength])block(g,color,0,.026,z,2*halfWidth+.08,.02,.1)
     }
   }
   bakePaint(g)

@@ -1,5 +1,5 @@
 import type { DriveEngine, DriveFrame, DriveInput, Mission } from './types'
-import { actor, eventNames, events, onRoad, opposingTraffic, routeMarks, starts, streetEventObjects, target } from './routes'
+import { actor, checkpointBay, eventNames, events, inCheckpointBay, onRoad, opposingTraffic, routeMarks, starts, streetEventObjects, target } from './routes'
 import type { Actor, StreetEvent } from './routes'
 import { parkingLock } from './handling'
 
@@ -20,7 +20,6 @@ class StreetDrive implements DriveEngine {
   private stageTime = 0
   private feedbackUntil = 0
   private stoppedFor = 0
-  private chaseUntil = 0
   private chaseOrigin = ''
   private momentum = 0
   private reversing = false
@@ -39,7 +38,7 @@ class StreetDrive implements DriveEngine {
   constructor(mission: Mission, private readonly roadAllows = onRoad) {
     this.frame = {
       mission, x: -3.5, d: 0, heading: 0, speed: 0, time: 0, signal: 'red',
-      lights: false, indicator: false, rain: mission === 3, alert: 0, target: starts[mission],
+      lights: false, indicator: false, rain: mission === 3, alert: 0, chaseUntil: 0, awaitingPapers: false, target: starts[mission],
       actors: opposingTraffic(0), marks: routeMarks(mission), objective: objectives[mission], feedback: '',
       health: 100, damage: 0, friendHealth: 100, fines: 0, xp: 0, violations: 0, collisions: 0,
       nearMisses: 0, rules: 0, smoothness: 100, response: 100, pedSafety: 100, emergency: 100,
@@ -68,12 +67,12 @@ class StreetDrive implements DriveEngine {
     this.updateTraffic()
     this.checkContacts()
     if (f.status !== 'driving') return
-    if (this.chaseUntil) {
-      if (f.time >= this.chaseUntil) this.finish(false, this.chaseOrigin)
+    if (f.chaseUntil) {
+      if (f.time >= f.chaseUntil) this.finish(false, this.chaseOrigin)
       return
     }
     this.checkSpeed(dt)
-    if (this.chaseUntil || f.status !== 'driving') return
+    if (f.chaseUntil || f.status !== 'driving') return
     switch (f.mission) {
       case 1: this.licence(dt); break
       case 2: this.parcel(input); break
@@ -163,7 +162,7 @@ class StreetDrive implements DriveEngine {
     f.violations++; f.fines += amount; f.alert = Math.min(3, f.alert + 1)
     this.say(message)
     if (strict) {
-      this.chaseUntil = f.time + 2.4
+      f.chaseUntil = f.time + 2.4
       this.chaseOrigin = message
       f.objective = 'Patrol signalled you to stop.'
     }
@@ -390,24 +389,40 @@ class StreetDrive implements DriveEngine {
     }
   }
 
+  presentCheckpointPapers() {
+    const f = this.frame
+    if (!f.awaitingPapers || f.status !== 'driving' || f.chaseUntil) return
+    f.awaitingPapers = false
+    this.award('papers', 100, 'Papers accepted.')
+    this.next(checkpointBay.x, checkpointBay.d, 'Hold at kerb', 'Stay pulled over. Let the ambulance pass.')
+  }
+
   private checkpoint(input: DriveInput, dt: number) {
     const f = this.frame
     if (this.stage === 0) {
-      if (f.d > 53) { this.offence('checkpoint', 'Checkpoint missed. Follow the officer’s stop signal.', 750, true); return }
-      if (f.d >= 39 && f.d <= 49 && f.x < -4.7 && f.speed < 0.45) {
-        f.objective = f.indicator ? 'Show your documents to the officer.' : 'Signal left at the kerb.'
-        if (input.interact && f.indicator) {
-          this.award('papers', 100)
-          this.next(-6.5, 46, 'Hold at kerb', 'Stay pulled over. Let the ambulance pass.')
-        }
+      if (inCheckpointBay(f)) {
+        f.objective = 'Stop in the marked bay for the officer.'
+        if (f.speed < .45) f.awaitingPapers = true
+      } else {
+        f.objective = Math.abs(f.d - checkpointBay.d) <= 9
+          ? 'Pull into the gold bay beside the officer and stop.'
+          : objectives[4]
+      }
+      if (f.awaitingPapers) {
+        f.objective = 'Checkpoint reached. Show the officer your papers.'
+        if (input.interact) this.presentCheckpointPapers()
+      } else if (f.d > checkpointBay.d + 7) {
+        this.offence('checkpoint', 'Checkpoint missed. Follow the officer’s stop signal.', 750, true)
       }
     } else if (this.stage === 1) {
+      const atKerb = inCheckpointBay(f)
+      f.objective = atKerb ? 'Stay pulled over. Let the ambulance pass.' : 'Return to the gold bay and wait for the ambulance.'
       if (f.d > 53 || (f.x > -4.2 && f.speed > 0.5)) {
         f.emergency = Math.max(0, f.emergency - 60 * dt)
         this.offence('siren', 'Ambulance blocked. Pull back to the kerb.', 750)
         if (f.emergency < 10 || f.d > 65) this.finish(false, 'The ambulance could not get through.')
       }
-      if (f.time - this.stageTime > 5.5 && f.x < -4.5) {
+      if (f.status === 'driving' && f.time - this.stageTime > 5.5 && atKerb) {
         this.award('yield', 100, 'Ambulance clear. Officer says proceed.')
         this.next(-3.5, 116, 'Officer’s diversion', 'Keep left of the truck. Yield at the crossing.')
       }
