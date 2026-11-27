@@ -1,6 +1,7 @@
 import type { DriveEngine, DriveFrame, DriveInput, Mission } from './types'
 import { actor, eventNames, events, onRoad, opposingTraffic, routeMarks, starts, streetEventObjects, target } from './routes'
 import type { Actor, StreetEvent } from './routes'
+import { parkingLock } from './handling'
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 const radians = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
@@ -85,12 +86,19 @@ class StreetDrive implements DriveEngine {
   private move(dt: number, input: DriveInput) {
     const f = this.frame
     const gas = clamp(input.throttle, 0, 1), brake = clamp(input.brake, 0, 1)
+    const steer = clamp(input.steer, -1, 1)
+    const lock = parkingLock(Math.abs(this.momentum), steer)
     const pressed = brake > 0.1
     if (pressed && !this.previousBrake && Math.abs(this.momentum) < 0.12) this.reversing = true
     if (!pressed || gas) this.reversing = false
     this.previousBrake = pressed
     const resistance = (0.65 + this.momentum * this.momentum * 0.009) * dt
-    if (gas) this.momentum = Math.min(23, this.momentum + gas * 4.5 * dt)
+    // At full lock a held key or touch pedal feeds power gently through a tight turn.
+    if (gas) {
+      const parkingAcceleration = Math.max(.45, 1.65 - .38 * Math.abs(this.momentum))
+      const acceleration = 4.5 + (parkingAcceleration - 4.5) * lock
+      this.momentum = Math.min(23, this.momentum + gas * acceleration * dt)
+    }
     if (pressed) {
       if (this.reversing) this.momentum = Math.max(-3.1, this.momentum - brake * 2.1 * dt)
       else this.momentum = Math.max(0, this.momentum - brake * (f.rain ? 6.3 : 9.3) * dt)
@@ -98,8 +106,10 @@ class StreetDrive implements DriveEngine {
       this.momentum = Math.sign(this.momentum) * Math.max(0, Math.abs(this.momentum) - resistance)
     }
     if (gas && this.momentum > 0) this.momentum -= this.momentum * this.momentum * 0.008 * dt
-    f.heading = radians(f.heading + clamp(input.steer, -1, 1) * Math.sign(this.momentum) *
-      Math.min((f.rain ? 0.16 : 0.21) * Math.abs(this.momentum), f.rain ? 0.98 : 1.3) * dt)
+    const curvature = f.rain ? .16 + .13 * lock : .21 + .10 * lock
+    const yawLimit = f.rain ? .98 + .30 * lock : 1.3 + .10 * lock
+    f.heading = radians(f.heading + steer * Math.sign(this.momentum) *
+      Math.min(curvature * Math.abs(this.momentum), yawLimit) * dt)
     const dx = Math.sin(f.heading) * this.momentum * dt, dd = Math.cos(f.heading) * this.momentum * dt
     if (this.roadAllows(f.x + dx, f.d + dd)) {
       f.x += dx; f.d += dd
@@ -338,7 +348,10 @@ class StreetDrive implements DriveEngine {
 
   private monsoon(input: DriveInput, dt: number) {
     const f = this.frame
-    if (!f.lights && f.d > 10) this.say('Low visibility. Switch on dipped headlights.', 1)
+    if (!f.lights && f.d > 10 && !this.rewarded.has('rain-reminder')) {
+      this.rewarded.add('rain-reminder')
+      this.say('Low visibility. Switch on dipped headlights.', 4)
+    }
     if (Math.abs(input.steer) > 0.85 && f.speed > 7) {
       f.smoothness = Math.max(0, f.smoothness - dt * 4)
       f.friendHealth = Math.max(0, f.friendHealth - dt * 2)
@@ -355,15 +368,25 @@ class StreetDrive implements DriveEngine {
       f.damage = Math.min(100, f.damage + 40); this.finish(false, 'Floodwater stalled the engine. Take the signed diversion.'); return
     }
     if (f.friendHealth <= 0 || f.damage >= 100) { this.finish(false, 'Hospital run interrupted by damage.'); return }
+    if (this.stage === 0 && f.d >= 30 && f.d < 54) f.objective = 'Left turn ahead. Slow down for the hospital diversion.'
     if (this.stage === 0 && f.d >= 54) this.next(-36, 60, 'Turn left', 'Flood ahead. Take the left turn at the junction.')
     if (this.stage === 1 && f.x <= -31 && Math.abs(f.d - 60) <= 8) {
       this.award('divert', 100)
       this.next(-39.5, 108, 'Hospital Road', 'Turn right onto Hospital Road. Keep left.')
     }
     if (this.stage === 2 && f.x < -27 && f.d > 109) this.next(-39.5, 152, 'Emergency entrance', 'Watch for the stray animal. Stop by the hospital.')
-    if (this.stage === 3 && this.parked()) {
-      if (!f.lights) { this.say('Switch on dipped headlights in the rain.', 1); return }
-      this.finish(true, 'Niko made it to the emergency entrance.')
+    // Recognize the actual entrance even if the driver found another way around the flood.
+    const hospital = f.marks.find(mark => mark.kind === 'hospital')!
+    const remaining = distance(f, hospital)
+    if (remaining < 14) {
+      f.target = target(hospital.x, hospital.d, 'Emergency entrance')
+      this.stage = 3
+    }
+    if (this.stage === 3) {
+      f.objective = remaining < 6 ? 'Hospital reached. Stop here to drop off Niko.'
+        : remaining < 14 ? 'Hospital ahead. Pull into the marked emergency bay.'
+        : 'Stop in the emergency bay at the hospital.'
+      if (this.parked()) this.finish(true, 'Arrived at Waterfront Hospital. Niko is with the emergency team.')
     }
   }
 

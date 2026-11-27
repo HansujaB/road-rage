@@ -96,6 +96,27 @@ describe('Indian driving routes', () => {
     expect(engine.frame.feedback).toContain('Floodwater')
   })
 
+  it('announces the hospital bay while moving and completes the drop-off with the headlights off', () => {
+    const engine = chapterEngine(3)
+    let sawBay = false
+    walk(engine, 130, f => {
+      if (f.objective.includes('Hospital reached')) sawBay = true
+      return { ...carefulDriver(f), lights: false }
+    })
+    expect(sawBay).toBe(true)
+    expect(engine.frame.status).toBe('passed')
+    expect(engine.frame.feedback).toContain('Arrived at Waterfront Hospital')
+    expect(engine.frame.collisions).toBe(0)
+  })
+
+  it('recognizes a stopped car two metres from the entrance after an alternate approach', () => {
+    const engine = chapterEngine(3)
+    Object.assign(engine.frame, { x: -37.5, d: 152 })
+    engine.step(dt, idle)
+    expect(engine.frame.status).toBe('passed')
+    expect(engine.frame.feedback).toContain('Niko is with the emergency team')
+  })
+
   it('holds a stop while braking and reverses after a second press', () => {
     const engine = createDrive(5)
     walk(engine, 1, () => ({ ...idle, throttle: 1 }))
