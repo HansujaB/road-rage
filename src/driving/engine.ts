@@ -7,9 +7,10 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 const radians = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
 const distance = (a: { x: number; d: number }, b: { x: number; d: number }) => Math.hypot(a.x - b.x, a.d - b.d)
 const vehicleHalfLengths: Record<string, number> = { bus: 3.5, truck: 3.5, bike: 1.05, estate: 2.18, taxi: 2.20, coupe: 2.04 }
+const pedestrianRadius = .28
 const objectives = {
   1: 'Come to a full stop before the STOP line.',
-  2: 'Deliver the parcel. Leave room for the bike ahead.',
+  2: 'Deliver the parcel. Leave room behind the market auto.',
   3: 'Switch on dipped headlights. Follow the hospital diversion.',
   4: 'Signal left and stop by the checkpoint officer.',
   5: 'Explore the streets. Leave room for the unexpected.',
@@ -261,15 +262,12 @@ class StreetDrive implements DriveEngine {
     if (f.mission === 1 && this.stage < 2) f.signal = 'red'
     if (f.mission === 1) this.pedestrian(actors, 104, 76)
     if (f.mission === 2) {
-      const t = this.stage === 0 ? Math.max(0, f.d - 7) / 4 : 9 + (f.time - this.stageTime)
-      if (this.stage === 0) actors.push(actor('cut-in', 'bike', -7.2 + clamp(t, 0, 4), 20 + t * 3))
       if (this.stage < 2) {
         const tAuto = this.stage === 0 ? 0 : f.time - this.stageTime
         const approach = this.stage === 0 ? Math.max(0, 36 - f.d) * .96 : 0
         actors.push(actor('lead', 'auto', -3.5, 69 - approach + Math.max(0, tAuto - 6) * 4.6))
       }
       actors.push(actor('bus', 'bus', -7.8, 114))
-      if (this.stage === 2 && f.time - this.stageTime < 9) actors.push(actor('scooter', 'bike', -0.4, 139 - (f.time - this.stageTime) * 4, Math.PI))
       this.pedestrian(actors, 123, 99)
     }
     if (f.mission === 3) {
@@ -331,7 +329,15 @@ class StreetDrive implements DriveEngine {
         if (f.status !== 'driving') return
         continue
       }
-      if (side < lateralLimit && ahead < forwardLimit && !this.contacts.has(npc.id)) {
+      let touching = side < lateralLimit && ahead < forwardLimit
+      if (npc.kind === 'pedestrian') {
+        // Measure the walker's distance from the actual rotated car, including its corners.
+        const lateral = dx * Math.cos(f.heading) - dd * Math.sin(f.heading)
+        const longitudinal = dx * Math.sin(f.heading) + dd * Math.cos(f.heading)
+        touching = Math.hypot(Math.max(0, Math.abs(lateral) - fastbackHalfWidth),
+          Math.max(0, Math.abs(longitudinal) - fastbackHalfLength)) < pedestrianRadius
+      }
+      if (touching && !this.contacts.has(npc.id)) {
         // A learner who stopped clear of an approaching actor should never be hit by its scripted path.
         if (f.speed < 0.3) continue
         this.contacts.add(npc.id)
@@ -379,13 +385,18 @@ class StreetDrive implements DriveEngine {
           }
         }
         break
-      case 3:
-        if (f.d > 101.8 && !this.crossingClear()) this.offence('crossing', 'Crossing occupied. Wait behind the stripes.', 500, true)
-        else if (f.d > 106) {
-          this.award('cross', 100)
+      case 3: {
+        const walker = f.actors.find(a => a.id === 'crossing-person')!
+        const laneClear = walker.x > f.x + fastbackHalfWidth + pedestrianRadius
+        if (f.d > 101 && f.d <= 106.5) {
+          f.objective = laneClear ? 'Your lane is clear. Continue to Motor Works.' : 'Give the pedestrian room to cross.'
+        }
+        if (f.d > 106.5) {
+          if (laneClear) this.award('cross', 100)
           this.next(-5, 147, 'Motor Works', 'Park by the mechanic’s shop.', ['Zebra crossing cleared', -3.5, 109])
         }
         break
+      }
       default: if (this.parked()) this.finish(true, 'Keys checked. Learner’s permit earned.')
     }
   }
@@ -397,8 +408,8 @@ class StreetDrive implements DriveEngine {
       return
     }
     if (this.stage === 0 && f.d > 36) {
-      this.award('bike', 100, 'Bike clear. Good anticipation.')
-      this.next(-3.5, 68, 'Auto stand', 'Auto stopping ahead. Keep a three-second gap.', ['Market bike cleared', -3.5, 36])
+      this.award('market', 100)
+      this.next(-3.5, 68, 'Auto stand', 'Auto stopping ahead. Keep a three-second gap.', ['Market approach cleared', -3.5, 36])
     } else if (this.stage === 1) {
       const lead = f.actors.find(a => a.id === 'lead')
       if (lead) {
