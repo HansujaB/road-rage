@@ -1,0 +1,212 @@
+import { expect, test } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+
+const stage = (page: Page) => page.locator('#hud')
+const use = (page: Page) => page.locator('[data-do="use"]')
+const speed = (page: Page) => page.locator('[data-value="speed"]')
+
+async function savedCareer(page: Page, completed: number[]) {
+  await page.addInitScript(finished => {
+    localStorage.setItem('road-rage-india.career.v1', JSON.stringify({
+      completed: finished, cash: 6000, reputation: 24, xp: 400
+    }))
+  }, completed)
+}
+
+async function startIntro(page: Page) {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Start mission', exact: true }).click()
+  await expect(stage(page)).toHaveAttribute('data-screen', 'intro')
+}
+
+async function skipIntro(page: Page) {
+  await page.getByRole('button', { name: 'Skip intro' }).click()
+  await expect(stage(page)).toHaveAttribute('data-screen', 'foot')
+}
+
+/** Hold a real virtual pedal or D-pad direction until its observable effect. */
+async function holdTouchUntil(page: Page, button: Locator, effect: () => Promise<void>) {
+  const rect = await button.boundingBox()
+  if (!rect) throw new Error('Touch control is outside the viewport')
+  const client = await page.context().newCDPSession(page)
+  await client.send('Input.dispatchTouchEvent', {
+    type: 'touchStart', touchPoints: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }]
+  })
+  try { await effect() }
+  finally {
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await client.detach()
+  }
+}
+
+async function walkForwardToAction(page: Page, touch: boolean, action: string) {
+  const ready = async () => {
+    await page.waitForFunction(text => {
+      const button = document.querySelector<HTMLButtonElement>('[data-do="use"]')
+      return button && !button.hidden && !button.disabled && button.textContent?.includes(text)
+    }, action)
+  }
+  if (touch) {
+    await holdTouchUntil(page, page.getByRole('button', { name: 'Walk forward', exact: true }), ready)
+  } else {
+    await page.keyboard.down('w')
+    try { await ready() } finally { await page.keyboard.up('w') }
+  }
+}
+
+async function leaveHomeAndBoard(page: Page, { home, touch = false, capture = false }: {
+  home: boolean; touch?: boolean; capture?: boolean
+}) {
+  const interact = async () => {
+    if (touch) await use(page).tap()
+    else await page.keyboard.press('e')
+  }
+
+  if (home) {
+    await expect(stage(page)).toContainText('18 Palmetto Lane')
+    if (capture) await page.screenshot({ path: test.info().outputPath('palmetto-home.png') })
+    await page.keyboard.press('e')
+    await expect(stage(page)).toHaveAttribute('data-screen', 'foot')
+    await walkForwardToAction(page, touch, 'Leave home')
+    await interact()
+    await expect(page.locator('[data-place]')).toHaveText('Palmetto Lane')
+  }
+  await walkForwardToAction(page, touch, 'Open driver')
+  await expect(use(page)).toContainText(/open/i)
+  await interact()
+  // Opening the door and taking the seat are distinct player actions.
+  await expect(use(page)).toContainText(/sit|get in|enter|seat/i)
+  await expect(use(page)).toBeEnabled()
+  await expect(stage(page)).toHaveAttribute('data-screen', 'foot')
+  if (capture) await page.screenshot({ path: test.info().outputPath('open-driver-door.png') })
+  await interact()
+  await expect(stage(page)).toHaveAttribute('data-screen', 'hud')
+  await expect(speed(page)).toHaveText('0')
+}
+
+// Read the same speedometer and distance marker as the player. This quiet pace
+// leaves the junction and crossing clear by the time the car reaches them.
+async function finishFirstRoute(page: Page) {
+  let pedal = ''
+  const held = async (next: string) => {
+    if (pedal === next) return
+    if (pedal) await page.keyboard.up(pedal)
+    if (next) await page.keyboard.down(next)
+    pedal = next
+  }
+  const deadline = Date.now() + 200_000
+  try {
+    while (Date.now() < deadline) {
+      const state = await page.evaluate(() => ({
+        screen: document.querySelector<HTMLElement>('#hud')?.dataset.screen,
+        target: document.querySelector('[data-value="target"]')?.textContent ?? '',
+        speed: Number(document.querySelector('[data-value="speed"]')?.textContent ?? '0')
+      }))
+      if (state.screen === 'report') break
+      if (state.screen === 'encounter') {
+        await held('')
+        await page.getByRole('button', { name: /^(Find another way|Stay at or below 40 km\/h|Slow down and give way)$/ }).click()
+        continue
+      }
+      const distance = Number(state.target.match(/(\d+) m$/)?.[1] ?? '100')
+      const stop = (state.target.includes('Stop line') && distance <= 7) ||
+        (state.target.includes('Motor Works') && distance <= 5)
+      // Applying the brake twice from rest engages reverse. Hold it until the
+      // next objective appears so the stop is recognised.
+      if (stop || state.speed > 12) await held('s')
+      else if (state.speed < 8) await held('w')
+      else if (state.speed > 9 || pedal === 's') await held('')
+      await page.waitForTimeout(110)
+    }
+  } finally { await held('') }
+  await expect(page.getByRole('heading', { name: 'Mission passed' })).toBeVisible()
+}
+
+test('Jason walks out from home, drives to Motor Works and hands the story to Lucia', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  await startIntro(page)
+  await expect(stage(page)).toContainText(/Jason/i)
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page.getByRole('button', { name: 'Begin mission' }).click()
+  await expect(stage(page)).toHaveAttribute('data-screen', 'foot')
+  await leaveHomeAndBoard(page, { home: true, capture: true })
+  await expect(stage(page)).toContainText(/Jason/i)
+  await page.keyboard.down('w')
+  try {
+    await expect(page.getByRole('button', { name: 'Come to a full stop' })).toBeVisible({ timeout: 45_000 })
+  } finally { await page.keyboard.up('w') }
+  await expect(stage(page)).toHaveAttribute('data-screen', 'encounter')
+  await expect(page.getByRole('button', { name: 'Accelerate' })).toHaveCount(0)
+  await page.screenshot({ path: test.info().outputPath('roadside-stop-lesson.png') })
+  await page.getByRole('button', { name: 'Roll through slowly' }).click()
+  await expect(page.getByRole('status')).toContainText(/stop/i)
+  await page.getByRole('button', { name: 'Come to a full stop' }).click()
+  await expect(stage(page)).toHaveAttribute('data-screen', 'hud')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.getByRole('button', { name: 'Keep driving' }).click()
+  await finishFirstRoute(page)
+  await page.getByRole('button', { name: 'Play as Lucia' }).click()
+  await expect(stage(page)).toHaveAttribute('data-screen', 'intro')
+  await expect(stage(page)).toContainText(/Lucia/i)
+  await skipIntro(page)
+  await expect(page.locator('[data-cast]')).toContainText(/Lucia/i)
+  await expect(page.locator('[data-place]')).toHaveText('Motor Works')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Bumper to Bumper' })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('Jason brings Niko to the car for the hospital run', async ({ page }) => {
+  await savedCareer(page, [1, 2])
+  await startIntro(page)
+  await expect(stage(page)).toContainText(/Jason/i)
+  await skipIntro(page)
+  await leaveHomeAndBoard(page, { home: true })
+  await expect(stage(page)).toContainText(/Niko/i)
+  await expect(page.locator('[data-value="friendHealth"]')).toHaveJSProperty('value', 100)
+  await page.keyboard.press('l')
+  await expect(page.locator('[data-value="state"]')).toContainText('Lights on')
+})
+
+test('Lucia takes the borrowed car from the hospital for the fourth mission', async ({ page }) => {
+  await savedCareer(page, [1, 2, 3])
+  await startIntro(page)
+  await expect(page.locator('[data-cast]')).toHaveText('Lucia Caminos')
+  await skipIntro(page)
+  await expect(page.locator('[data-place]')).toHaveText('Waterfront Hospital')
+  await leaveHomeAndBoard(page, { home: false })
+  await expect(page.locator('[data-value="lead"]')).toContainText('Lucia')
+})
+
+test('post-campaign drivers can switch seats while parked', async ({ page }) => {
+  await savedCareer(page, [1, 2, 3, 4])
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Enter free roam' }).click()
+  await leaveHomeAndBoard(page, { home: true })
+  await page.getByRole('button', { name: 'Switch to Lucia' }).click()
+  await expect(page.locator('[data-value="lead"]')).toContainText('Lucia')
+  await page.keyboard.down('w')
+  try {
+    await expect(page.getByRole('button', { name: 'Switch to Jason' })).toBeHidden()
+  } finally { await page.keyboard.up('w') }
+})
+
+test.describe('phone driver', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  test('Lucia walks to the car at Motor Works, opens it and operates the gas pedal', async ({ page }) => {
+    await savedCareer(page, [1])
+    await startIntro(page)
+    await expect(stage(page)).toContainText(/Lucia/i)
+    await skipIntro(page)
+    await leaveHomeAndBoard(page, { home: false, touch: true })
+    await holdTouchUntil(page, page.getByRole('button', { name: 'Accelerate' }), async () => {
+      await expect.poll(async () => Number(await speed(page).textContent())).toBeGreaterThan(1)
+    })
+    await page.getByRole('button', { name: 'Pause', exact: true }).tap()
+    await page.getByRole('button', { name: 'Leave drive' }).tap()
+    await expect(page.getByRole('button', { name: 'Start mission' })).toBeVisible()
+  })
+})

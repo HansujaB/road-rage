@@ -5,6 +5,8 @@ const baseURL = process.env.QA_BASE_URL ?? preview
 
 export default defineConfig({
   testDir: './tests/e2e',
+  // The shift suite belongs to the walking game's entry point on main.
+  testIgnore: ['**/shift.spec.ts'],
   workers: 1,
   timeout: 300_000,
   expect: { timeout: 20_000 },
