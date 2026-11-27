@@ -43,7 +43,11 @@ export function driveControls(active: () => boolean, menu: () => void, useOnFoot
         horn: down.has('horn'), interact: down.has('interact') }
     },
     release() { held.clear() },
-    reset() { held.clear(); lights = false; indicator = false },
+    reset(saved?: Pick<DriveInput, 'lights' | 'indicator'>) {
+      held.clear()
+      lights = saved?.lights ?? false
+      indicator = saved?.indicator ?? false
+    },
     dispose() { listeners.abort(); held.clear() }
   }
 }

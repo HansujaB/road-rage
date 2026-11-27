@@ -13,6 +13,8 @@ npm run dev -- --host 127.0.0.1 --port 5174 --strictPort
 
 Open [the local preview](http://127.0.0.1:5174/). The 3D scene uses WebGL 2. Completed missions, cash, XP and reputation are saved in this browser.
 
+Each of the four missions marks checkpoints along the drive. After a mistake ends the drive, choose **Retry from checkpoint** to get straight back behind the wheel. Completed roadside questions stay answered. Checkpoints last for the current mission attempt.
+
 To start over, choose **Reset game** on the title screen or in the pause menu. Confirm to clear your saved career and return to Mission 1.
 
 | Mission | Driver | On the road |

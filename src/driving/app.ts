@@ -123,10 +123,22 @@ function launch() {
     if (!stage || paused || encounter || !driving || driving.frame.status !== 'driving') return
     interactOnFoot(stage)
   }
+  function showDrivingHud() {
+    if (driving && stage) ui.hud(districtFrame(driving.frame), stage.lead, driving.checkpointLabel)
+  }
+  function retryCheckpoint() {
+    if (!driving || !stage || !driving.retryCheckpoint()) return
+    controls.reset(driving.frame)
+    lastTime = performance.now()
+    lastHud = lastTime
+    sound.start()
+    showDrivingHud()
+    canvas.focus({ preventScroll: true })
+  }
   function swap() {
     if (!stage || stage.mission !== 5 || stage.phase !== 'driving' || !driving || driving.frame.speed >= .1 || paused) return
     stage.lead = stage.lead === 'jason' ? 'lucia' : 'jason'
-    ui.hud(districtFrame(driving.frame), stage.lead)
+    showDrivingHud()
     canvas.focus({ preventScroll: true })
   }
   function resumeEncounter() {
@@ -136,7 +148,7 @@ function launch() {
     encounter = undefined
     controls.release()
     lastTime = performance.now()
-    ui.hud(districtFrame(driving.frame), stage.lead)
+    showDrivingHud()
     canvas.focus({ preventScroll: true })
   }
 
@@ -148,7 +160,7 @@ function launch() {
   audioButton.addEventListener('click', mute)
   pauseSheet.addEventListener('cancel', event => { event.preventDefault(); resume() })
   const controls = driveControls(() => Boolean(driving?.frame.status === 'driving' && stage && stage.phase !== 'intro' && !encounter && !paused), pause, use)
-  const ui = createDriveUI(hud, { intro, start, use, swap, menu: pause, reset: askReset, control: controls.touch })
+  const ui = createDriveUI(hud, { intro, start, use, swap, retryCheckpoint, menu: pause, reset: askReset, control: controls.touch })
   window.addEventListener('storage', event => {
     if (event.storageArea === storage && event.key === progressKey && event.newValue === null) startFresh()
   }, { signal: listeners.signal })
@@ -174,19 +186,22 @@ function launch() {
         if (stage.seat === 1) {
           controls.reset()
           needsReport = true
-          ui.hud(districtFrame(driving.frame), stage.lead)
+          showDrivingHud()
         } else if (stage.phase !== 'intro') {
           ui.foot(stage, usePrompt(stage))
         }
-      } else if (driving && stage && needsReport && !paused && !encounter) {
+      } else if (driving?.frame.status === 'driving' && stage && needsReport && !paused && !encounter) {
         const input = controls.read()
         if (stage.mission === 4 && !seen.has(3)) input.interact = false
         driving.step(elapsed, input)
         sound.update(driving.frame, input)
         if (driving.frame.status !== 'driving') {
           sound.quiet()
-          const payout = settle()
-          ui.report(driving.frame, progress, payout)
+          controls.release()
+          const checkpoint = driving.frame.status === 'failed' ? driving.checkpointLabel : undefined
+          // A retry rewinds the failed section. Bank the drive once, on completion or exit.
+          const payout = checkpoint ? 0 : settle()
+          ui.report(driving.frame, progress, payout, checkpoint)
         } else {
           encounter = roadsideEncounter(driving.frame, seen)
           if (encounter) {
@@ -194,7 +209,7 @@ function launch() {
             sound.quiet()
             ui.encounter(stage.mission, encounter.index, resumeEncounter)
           } else if (now - lastHud >= 70) {
-            ui.hud(districtFrame(driving.frame), stage.lead)
+            showDrivingHud()
             lastHud = now
           }
         }

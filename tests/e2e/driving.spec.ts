@@ -192,6 +192,42 @@ test('Jason brings Niko to the car for the hospital run', async ({ page }) => {
   await expect(page.locator('[data-value="state"]')).toContainText('Lights on')
 })
 
+test('retry from checkpoint puts Jason back at the monsoon diversion after stalling', async ({ page }) => {
+  await savedCareer(page, [1, 2])
+  await page.setViewportSize({ width: 800, height: 500 })
+  await startIntro(page)
+  const readCareer = () => page.evaluate(() => localStorage.getItem('road-rage-india.career.v1'))
+  const originalCareer = await readCareer()
+  await skipIntro(page)
+  await leaveHomeAndBoard(page, { home: true })
+  await page.keyboard.press('l')
+
+  const driveUntilVisible = async (target: Locator) => {
+    await page.keyboard.down('w')
+    try { await expect(target).toBeVisible({ timeout: 45_000 }) }
+    finally { await page.keyboard.up('w') }
+  }
+  for (const name of ['Low beams, more space, slow early', 'Take the signed diversion']) {
+    const answer = page.getByRole('button', { name, exact: true })
+    await driveUntilVisible(answer)
+    await answer.click()
+  }
+
+  const retry = page.getByRole('button', { name: 'Retry from checkpoint', exact: true })
+  for (let attempt = 0; attempt < 2; attempt++) {
+    // Deliberately continue straight into the flood. A repeated lesson would interrupt this drive.
+    await driveUntilVisible(retry)
+    await expect(stage(page)).toContainText('Floodwater stalled the engine')
+    await retry.click()
+    await expect(stage(page)).toHaveAttribute('data-screen', 'hud')
+    await expect(page.locator('[data-value="lead"]')).toHaveText('Jason Duval')
+    await expect(page.locator('[data-value="target"]')).toContainText('Turn left')
+    await expect(speed(page)).toHaveText('0')
+    await expect(page.locator('[data-value="state"]')).toContainText('Lights on')
+    expect(await readCareer()).toBe(originalCareer)
+  }
+})
+
 test('Lucia stops in the checkpoint bay, presents the papers and waits for the ambulance', async ({ page }) => {
   await savedCareer(page, [1, 2, 3])
   await page.setViewportSize({ width: 800, height: 500 })

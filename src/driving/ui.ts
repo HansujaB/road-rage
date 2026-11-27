@@ -13,6 +13,7 @@ interface DriveActions {
   intro(mission: Mission): void
   use(): void
   swap(): void
+  retryCheckpoint(): void
   start(mission: Mission): void
   menu(): void
   reset(): void
@@ -34,6 +35,8 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
   let resumeRoad: (() => void) | undefined
   let gapTime = 0
   let lastFrameTime = -1
+  let lastCheckpoint: string | undefined
+  let checkpointNoticeUntil = -1
   let previousPosition: RoadPoint | undefined
   let hudNodes: Record<string, HTMLElement> = {}
   const listeners = new AbortController()
@@ -90,6 +93,8 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
   function begin(m: Mission) {
     if (!unlocked(m)) return
     active = m
+    lastCheckpoint = undefined
+    checkpointNoticeUntil = -1
     page = 0
     line = 0
     gapTime = 0
@@ -236,7 +241,7 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     const aux = touch('lights', 'Headlights', 'Lights') + touch('indicator', 'Left indicator', 'Signal') +
       touch('horn', 'Horn') + touch('interact', 'Interact', 'Use')
     surface('hud', `<div class="rr-drive">
-      <div class="rr-order"><p class="rr-meta"><b data-value="lead"></b> · ${routes[active].title}</p><strong data-value="objective"></strong><span data-value="target"></span><span class="rr-route-warning" role="status" data-value="navigation"></span></div>
+      <div class="rr-order"><p class="rr-meta"><b data-value="lead"></b> · ${routes[active].title}</p><strong data-value="objective"></strong><span data-value="target"></span><span class="rr-route-warning" role="status" data-value="navigation"></span><span class="rr-checkpoint" role="status" data-value="checkpoint"></span></div>
       ${button('menu', 'Pause', 'rr-hud-menu')}
       ${active === 5 ? '<button type="button" class="rr-swap" data-do="swap" hidden></button>' : ''}
       <div class="rr-message" role="status" data-value="feedback"></div>
@@ -256,7 +261,7 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     if (hudNodes[key].textContent !== value) hudNodes[key].textContent = value
   }
 
-  function hud(frame: DriveFrame, lead: StagingFrame['lead'] = frame.mission % 2 === 0 ? 'lucia' : 'jason') {
+  function hud(frame: DriveFrame, lead: StagingFrame['lead'], checkpoint?: string) {
     if (stage !== 'hud' || active !== frame.mission) buildHud(frame)
     setText('lead', lead === 'lucia' ? 'Lucia Caminos' : 'Jason Duval')
     if (frame.mission === 5) {
@@ -275,6 +280,11 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     const guidance = roadGuidance(frame, previousPosition)
     previousPosition = { x: frame.x, d: frame.d }
     setText('navigation', guidance.warning)
+    if (checkpoint !== lastCheckpoint) {
+      lastCheckpoint = checkpoint
+      checkpointNoticeUntil = frame.time + 3
+    }
+    setText('checkpoint', checkpoint && frame.time < checkpointNoticeUntil ? `Checkpoint saved · ${checkpoint}` : '')
     setText('feedback', frame.feedback)
     setText('alert', frame.alert ? `Police alert ${frame.alert}` : '')
     setText('state', [frame.indicator && '◀ Signal', frame.lights && 'Lights on'].filter(Boolean).join(' · '))
@@ -284,11 +294,22 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
     drawRadar(root.querySelector('canvas')!, frame, guidance.route)
   }
 
-  function report(frame: DriveFrame, p: Progress, payout: number) {
+  function report(frame: DriveFrame, p: Progress, payout: number, checkpoint?: string) {
     progress = p
     active = frame.mission
+    checkpointNoticeUntil = -1
     const passed = frame.status === 'passed'
     const route = routes[active]
+    if (checkpoint) {
+      surface('report', `<section class="rr-cover rr-brief-cover"><div class="rr-brief-panel rr-report">
+        <p class="rr-meta">${route.title}</p><div class="rr-result"><h2 data-focus tabindex="-1">Drive ended</h2></div>
+        <p data-reason></p><p class="rr-award" data-restart-point></p>
+        <div class="rr-report-actions">${button('checkpoint', 'Retry from checkpoint', 'rr-primary')}${button('menu', 'Mission list', 'rr-text')}</div>
+      </div></section>`)
+      root.querySelector('[data-reason]')!.textContent = frame.feedback
+      root.querySelector('[data-restart-point]')!.textContent = `Last checkpoint · ${checkpoint}`
+      return
+    }
     const badge = ['', 'Learner’s permit', 'Defensive Driving', 'Hazard Handling · Rain Driving', 'City driving licence · Free roam', ''][active]
     const extras = [
       ['Rules followed', frame.rules], ['Violations', frame.violations], ['Collisions', frame.collisions],
@@ -325,6 +346,7 @@ export function createDriveUI(root: HTMLElement, actions: DriveActions) {
       case 'gap': return gap(el)
       case 'papers': return finishEncounter()
       case 'retry': return begin(active)
+      case 'checkpoint': return actions.retryCheckpoint()
       case 'menu': return actions.menu()
       case 'reset': return actions.reset()
       case 'next': return begin(Math.min(5, active + 1) as Mission)
