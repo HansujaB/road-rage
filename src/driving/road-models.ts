@@ -260,10 +260,11 @@ export function actorModel(kind:string,id:string){
       block(g,ink,0,1.55,-.11,.28,.028,.17)
       const sign=id.includes('diversion')?'←':id.includes('proceed')?'↑':'STOP'
       const paddle=new T.Group()
-      paddle.position.set(.35,.70,.12)
+      paddle.position.set(.35,.70,.18)
       paddle.rotation.z=sign==='STOP'?-.06:-.20
-      tube(paddle,'#825b42',0,.23,0,.026,.48)
-      lettering(paddle,sign,'',0,.60,.02,.60,.40,0,sign==='STOP'?'#b53f3b':'#387c68')
+      tube(paddle,'#825b42',0,.20,0,.026,.40)
+      block(paddle,ink,0,.60,0,.60,.40,.04)
+      lettering(paddle,sign,'',0,.60,.026,.60,.40,0,sign==='STOP'?'#b53f3b':'#387c68')
       g.add(paddle)
     }
     return g

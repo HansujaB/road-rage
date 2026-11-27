@@ -5,7 +5,8 @@ import { parkingBay } from './routes'
 
 const cream='#f8e9c9',dark='#3f5258',red='#c84139'
 function symbol(parent:T.Group,kind:string,x:number,label:string){
-  tube(parent,dark,x,1.10,-.09,.065,2.20)
+  const bottom = kind === 'stop' ? 2.15 : 2.11
+  tube(parent,dark,x,bottom/2,.08,.065,bottom)
   card(parent,'traffic:'+kind+label,x,2.72,.08,1.32,1.32,0,(c,w,h)=>{
     const r=w*.46
     c.translate(w/2,h/2)
@@ -51,7 +52,7 @@ export function makeMark(mark: Mark){
     symbol(g,kind,0,'');g.rotation.y=-Math.PI/2
   }else if(kind==='crossing'){
     for(let i=0;i<12;i++)block(g,cream,-5+i*1.34,.023,0,.66,.022,3.2)
-    tube(g,dark,postX,1.09,-.09,.065,2.18)
+    tube(g,dark,postX,1.025,0,.065,2.05)
     card(g,'crossing-triangle',postX,2.63,0,1.27,1.25,0,(c,w,h)=>{
       c.beginPath();c.moveTo(w/2,12);c.lineTo(w-15,h-19);c.lineTo(15,h-19);c.closePath()
       c.fillStyle=cream;c.fill();c.strokeStyle=red;c.lineWidth=15;c.lineJoin='round';c.stroke()
@@ -83,8 +84,15 @@ export function makeMark(mark: Mark){
   }else{
     const bg=kind==='hospital'?'#9e514c':kind==='diversion'?'#a16d43':'#347673'
     const caption=label || ({checkpoint:'POLICE • PULL IN',diversion:'← DIVERSION',school:'SCHOOL'} as Record<string,string>)[kind] || kind.toUpperCase()
-    tube(g,dark,postX,1.51,0,.082,3.03)
-    lettering(g,caption,'',postX,2.97,0,2.87,.82,0,bg)
+    const center = 2.97, height = .82, width = 2.87, thickness = .10
+    const bottom = center - height / 2
+    tube(g,dark,postX,bottom/2,0,.082,bottom)
+    block(g,dark,postX,center,0,width,height,thickness)
+    const face = thickness / 2 + .006
+    lettering(g,caption,'',postX,center,face,width,height,0,bg)
+    if (['workshop','hospital','delivery','parking'].includes(kind)) {
+      lettering(g,caption,'',postX,center,-face,width,height,Math.PI,bg)
+    }
     if(['workshop','delivery','hospital','parking','checkpoint'].includes(kind)){
       const color=kind==='checkpoint'?'#e5bf76':'#8ec1b2'
       const {halfWidth,halfLength}=parkingBay
