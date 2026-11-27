@@ -19,6 +19,10 @@ export interface StagingFrame {
 const streetSpawn = { x: 1.35, z: 3.15 }
 const door = { x: 1.22, z: -.12 }
 const porch = { x: 0, z: 10.5 }
+// The renderer and collision solver use the same partner position in both spaces.
+export const homePartner = { x: -3.38, z: -.45, scale: 1 }
+export const passengerSeat = { x: -.37, z: -.19, scale: .79 }
+const bodyRadius = { jason: .40, lucia: .37 }
 const hasHome = (mission: Mission) => mission === 1 || mission === 3 || mission === 5
 const near = (s: StagingFrame, x: number, z: number, radius: number) => Math.hypot(s.x - x, s.z - z) <= radius
 
@@ -83,10 +87,26 @@ export function stepOnFoot(s: StagingFrame, dt: number, input: DriveInput) {
   const length = Math.hypot(dx, dz)
   s.walking = false
   if (!length) return
-  const step = dt * 2.85 / length
   const prevX = s.x, prevZ = s.z
-  if (walkable(s, s.x + dx * step, s.z)) s.x += dx * step
-  if (walkable(s, s.x, s.z + dz * step)) s.z += dz * step
-  s.walking = s.x !== prevX || s.z !== prevZ
+  const partner = s.inside ? homePartner : passengerSeat
+  const gap = bodyRadius[s.lead] + bodyRadius[s.lead === 'jason' ? 'lucia' : 'jason'] * partner.scale
+  const travel = 2.85 * dt
+  const steps = Math.max(1, Math.ceil(travel / .10))
+  const step = travel / (length * steps)
+  for (let i = 0; i < steps; i++) {
+    let x = s.x + dx * step, z = s.z + dz * step
+    const px = x - partner.x, pz = z - partner.z, separation = Math.hypot(px, pz)
+    if (separation < gap) {
+      if (separation === 0) break
+      x = partner.x + gap * px / separation
+      z = partner.z + gap * pz / separation
+    }
+    if (walkable(s, x, z)) { s.x = x; s.z = z }
+    else {
+      if (walkable(s, x, s.z) && Math.hypot(x-partner.x, s.z-partner.z) >= gap) s.x = x
+      if (walkable(s, s.x, z) && Math.hypot(s.x-partner.x, z-partner.z) >= gap) s.z = z
+    }
+  }
+  s.walking = Math.hypot(s.x - prevX, s.z - prevZ) > 1e-6
   s.yaw = Math.atan2(dx, dz)
 }

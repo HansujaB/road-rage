@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { beginChapter, interactOnFoot, stepOnFoot, takeControl, usePrompt, type StagingFrame } from './campaign'
+import { beginChapter, homePartner, interactOnFoot, stepOnFoot, takeControl, usePrompt, type StagingFrame } from './campaign'
 import { HOME_WALLS } from './home-layout'
 import type { DriveInput } from './types'
 
@@ -56,4 +56,26 @@ it('allows walking to the front of the apartment and back to the exit', () => {
   walk(stage, -1, 0, 2.1)
   walk(stage, 0, -1, 10)
   expect(usePrompt(stage)).toBe('Leave home')
+})
+
+it.each(['jason','lucia'] as const)('%s stops at the partner, slides along their shoulder and can walk past', lead => {
+  const stage = beginChapter(5)
+  takeControl(stage)
+  stage.lead = lead
+  stage.x = homePartner.x + 2
+  stage.z = homePartner.z
+  const input = { steer: -1, throttle: 0, brake: 0, lights: false, indicator: false, horn: false, interact: false }
+  // A long frame would carry the whole character through the partner without swept or subdivided movement.
+  stepOnFoot(stage, 1.3, input)
+  expect(stage.x - homePartner.x).toBeCloseTo(.77)
+  stepOnFoot(stage, .2, input)
+  expect(stage.walking).toBe(false)
+  input.brake = 1
+  for (let frame=0; frame<15; frame++) {
+    stepOnFoot(stage, 1/30, input)
+    expect(Math.hypot(stage.x-homePartner.x, stage.z-homePartner.z)).toBeGreaterThanOrEqual(.77-1e-7)
+  }
+  expect(stage.z - homePartner.z).toBeGreaterThan(.77)
+  walk(stage, -1, 0, .65)
+  expect(stage.x).toBeLessThan(homePartner.x)
 })
