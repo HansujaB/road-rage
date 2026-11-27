@@ -1,4 +1,4 @@
-import { BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, Quaternion, Vector3 } from 'three'
+import { BufferGeometry, CatmullRomCurve3, Color, CubicInterpolant, Float32BufferAttribute, MathUtils, Quaternion, Vector3 } from 'three'
 import type { Sculpt } from './figurines'
 
 type Pt = [number,number,number]
@@ -24,21 +24,81 @@ function ribbon(s:Sculpt, top:Pt[], bottom:Pt[], tint:string) {
 
 // Both sculptures use this cross-section profile so the hair follows the actual skull.
 const headProfile: [number, number, number, number][] =
-  [[1.075,.008,.020,.068],[1.09,.051,.076,.070],[1.116,.088,.105,.065],
-    [1.157,.123,.130,.050],[1.194,.151,.147,.037],[1.235,.180,.158,.033],
-    [1.277,.216,.178,.023],[1.314,.235,.186,.014],[1.352,.236,.193,.008],
+  [[1.106,.008,.022,.088],[1.111,.051,.052,.074],[1.124,.095,.082,.067],
+    [1.145,.135,.109,.061],[1.171,.163,.135,.045],[1.201,.186,.153,.034],
+    [1.236,.209,.167,.026],[1.277,.230,.180,.021],[1.314,.239,.188,.014],[1.352,.236,.193,.008],
     [1.397,.234,.201,.003],[1.461,.229,.209,-.002],[1.531,.210,.199,-.008],
     [1.597,.162,.159,-.013],[1.638,.082,.085,-.012],[1.65,.004,.006,0]]
 
+const headSection=new CubicInterpolant(headProfile.map(([y])=>y),
+  headProfile.flatMap(([,width,depth,forward])=>[width,depth,forward]),3)
+
+// Fit the lips to the same elliptical rings as the face, including at the corners.
+function faceDepth(x:number,y:number) {
+  const [width,depth,forward]=headSection.evaluate(y)
+  return forward+depth*Math.sqrt(1-(x/width)**2)
+}
+
+function sculptLips(s:Sculpt,skin:string) {
+  const columns=36, rows=14
+  const points:Pt[]=[], indices:number[]=[], colors:number[]=[]
+  const top=new Color('#69443a'), bottom=new Color('#795246'), crease=new Color('#47312b')
+  const complexion=new Color(skin), tint=new Color()
+  for(let col=0;col<=columns;col++){
+    const u=2*col/columns-1, x=.068*u, fullness=(1-u*u)**.78
+    const bow=Math.exp(-(((Math.abs(u)-.29)/.26)**2))
+    const seamY=1.202+.0025*u*u+.0009*u
+    for(let row=0;row<=rows;row++){
+      const v=2*row/rows-1, edge=Math.abs(v)
+      const height=v>0 ? .011+.0045*bow : .020
+      const y=seamY+v*height*fullness
+      // Round the lip body into the muzzle and let the pigment fade at the corners.
+      const cushion=(v>0?.0055:.008)*Math.sin(Math.PI*edge)
+      const z=faceDepth(x,y)+.001+fullness*(cushion+.003*(1-edge))
+      points.push([x,y,z])
+      tint.copy(v>0?top:bottom).lerp(crease,Math.exp(-((v/.15)**2)))
+      tint.lerp(complexion,Math.max(.22*edge**6,.68*Math.abs(u)**10))
+      colors.push(tint.r,tint.g,tint.b)
+      if(col<columns && row<rows){
+        const i=col*(rows+1)+row, next=i+rows+1
+        indices.push(i,next,i+1,next,next+1,i+1)
+      }
+    }
+  }
+  patch(s,points,indices,skin)
+  s.parts.at(-1)!.setAttribute('color',new Float32BufferAttribute(colors,3))
+}
+
 export function sculptLuciaFace(s:Sculpt,skin:string){
-  s.form(headProfile,skin,[0,0,0],44)
+  // Sample the nose and cheeks into the skin so their silhouette reads as one surface in profile.
+  const rings:typeof headProfile=[headProfile[0]]
+  for(let i=1;i<headProfile.length;i++){
+    const a=headProfile[i-1], b=headProfile[i]
+    const steps=Math.ceil((b[0]-a[0])/(b[0]>1.24 && a[0]<1.38 ? .006 : .017))
+    for(let j=1;j<=steps;j++){
+      const y=a[0]+(b[0]-a[0])*j/steps
+      const [width,depth,forward]=headSection.evaluate(y)
+      rings.push([y,width,depth,forward])
+    }
+  }
+  s.form(rings,skin,[0,0,0],104)
   const geo=s.parts.at(-1)!,color=geo.getAttribute('color'),pos=geo.getAttribute('position')
-  const blush=new Color('#aa655d'),base=new Color(skin),paint=new Color()
+  const blush=new Color('#aa655d'),base=new Color(skin),nostril=new Color('#875747'),paint=new Color()
   for(let i=0;i<pos.count;i++){
     const x=Math.abs(pos.getX(i)),y=pos.getY(i),z=pos.getZ(i)
-    const flush=z>.09 ? .24*Math.exp(-((x-.156)**2/.002+(y-1.287)**2/.0008)):0
-    paint.copy(base).lerp(blush,flush);color.setXYZ(i,paint.r,paint.g,paint.b)
+    const front=MathUtils.smoothstep(z,.055,.145)
+    const cheek=front*Math.exp(-((x-.147)**2/.003+(y-1.277)**2/.0014))
+    if(front>0){
+      const bridge=Math.exp(-(x*x/.00033+(y-1.307)**2/.0016))
+      const tip=Math.exp(-(x*x/.00042+(y-1.272)**2/.00019))
+      const wing=Math.exp(-((x-.021)**2/.00010+(y-1.263)**2/.000068))
+      pos.setZ(i,z+.006*cheek+front*(.020*bridge+.029*tip+.011*wing))
+    }
+    const flush=.29*cheek
+    const shade=z>.09 ? .48*Math.exp(-((x-.015)**2/.00006+(y-1.256)**2/.000022)) : 0
+    paint.copy(base).lerp(blush,flush).lerp(nostril,shade);color.setXYZ(i,paint.r,paint.g,paint.b)
   }
+  geo.computeVertexNormals()
   // The almond apertures are drawn on the face, with tapered canthi and upper lashes.
   for(const side of [-1,1]){
     const p=(x:number,y:number,z:number):Pt=>[side*x,y,z]
@@ -63,19 +123,8 @@ export function sculptLuciaFace(s:Sculpt,skin:string){
     // Narrow tail and an arched outer third, rather than a full-width bar.
     ribbon(s,[p(.038,1.387,.203),p(.070,1.398,.199),p(.109,1.41,.188),p(.136,1.411,.176),p(.169,1.396,.146)],
       [p(.038,1.378,.204),p(.070,1.389,.20),p(.109,1.402,.189),p(.136,1.406,.177),p(.169,1.396,.146)],'#59382f')
-    s.oval(p(.019,1.267,.213),[.018,.011,.017],skin)
-    s.oval(p(.019,1.261,.223),[.007,.003,.003],'#a36b5c')
   }
-  s.oval([0,1.304,.194],[.022,.057,.026],skin,[-.18,0,0])
-  s.oval([0,1.273,.216],[.026,.021,.022],skin)
-  const xs=[-.059,-.040,-.018,0,.018,.040,.060]
-  const lipLine=[1.217,1.207,1.204,1.202,1.205,1.21,1.223]
-  const upper=[1.217,1.211,1.214,1.211,1.215,1.215,1.223]
-  const lowerLip=[1.217,1.202,1.196,1.193,1.198,1.206,1.223]
-  const lips=(ys:number[],depth:number):Pt[]=>xs.map((x,i)=>[x,ys[i],depth-.016*(x/.06)**2])
-  ribbon(s,lips(upper,.202),lips(lipLine,.209),'#a54950')
-  ribbon(s,lips(lipLine,.21),lips(lowerLip,.202),'#c36b6a')
-  s.line(lips(lipLine,.210),.0019,'#8b4449',5)
+  sculptLips(s,skin)
 }
 
 /** A lock has a broad elliptical cross section that narrows continuously to a tip. */
@@ -109,12 +158,9 @@ export function sculptLuciaHair(s:Sculpt){
     const front=Math.cos(angle)
     const hairline=1.365+.132*Math.max(front,0)**2-.132*Math.max(-front,0)+.01*Math.sin(2*angle)
     const y=hairline+(1.65-hairline)*u
-    const upper=headProfile.findIndex(ring=>ring[0]>=y-1e-8)
-    const [y0,w0,d0,z0]=headProfile[upper-1], [y1,w1,d1,z1]=headProfile[upper]
-    const t=(y-y0)/(y1-y0)
+    const [width,depth,forward]=headSection.evaluate(y)
     const cover=.018+.005*Math.sin(Math.PI*u)
-    return [Math.sin(angle)*(w0+(w1-w0)*t+cover), y+.022*u*u,
-      z0+(z1-z0)*t+front*(d0+(d1-d0)*t+cover)]
+    return [Math.sin(angle)*(width+cover), y+.022*u*u,forward+front*(depth+cover)]
   }
   const vertices:Pt[]=[],tris:number[]=[]
   const rings=32,sectors=64
