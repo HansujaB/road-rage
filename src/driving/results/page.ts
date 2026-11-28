@@ -5,8 +5,6 @@ type Counts = {
   starters: number
   firstReached: number
   firstStopped: number
-  secondReached: number
-  secondStopped: number
 }
 interface Snapshot {
   updatedAt: string
@@ -22,9 +20,7 @@ const variants: Variant[] = ['before_mission', 'at_the_sign']
 const rows: { key: keyof Counts; label: string; note?: string; rate?: boolean }[] = [
   { key: 'starters', label: 'Unique Mission 1 starters' },
   { key: 'firstReached', label: 'Reached first STOP' },
-  { key: 'firstStopped', label: 'Stopped on first approach', note: 'First STOP · 174 m', rate: true },
-  { key: 'secondReached', label: 'Reached unprompted STOP' },
-  { key: 'secondStopped', label: 'Stopped on first approach', note: 'Unprompted STOP · 534 m', rate: true }
+  { key: 'firstStopped', label: 'Stopped on first approach', note: 'First STOP · 174 m', rate: true }
 ]
 
 const table = document.querySelector<HTMLTableSectionElement>('#counts')!
