@@ -5,6 +5,8 @@ type Counts = {
   starters: number
   firstReached: number
   firstStopped: number
+  secondReached: number
+  secondStopped: number
 }
 interface Snapshot {
   updatedAt: string
